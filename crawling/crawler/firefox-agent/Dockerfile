@@ -9,17 +9,30 @@
 #     -t ghcr.io/lighthouse-search/lighthouse-crawler:latest .
 
 # --- geckodriver fetcher (build-only; not in final image) -------------------
-FROM --platform=linux/amd64 debian:bookworm-slim AS gecko
+# Runs natively on the BUILD host (fast, no emulation) but downloads the
+# geckodriver build matching the TARGET architecture, so the binary copied into
+# the runtime stage is correct for both amd64 and arm64. TARGETARCH/BUILDPLATFORM
+# are provided automatically by BuildKit.
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS gecko
+ARG TARGETARCH
 ARG GECKODRIVER_VERSION=v0.34.0
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates wget && \
+RUN set -eux; \
+    case "$TARGETARCH" in \
+      amd64) gecko_arch=linux64 ;; \
+      arm64) gecko_arch=linux-aarch64 ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates wget; \
     wget -qO /tmp/gecko.tar.gz \
-      "https://github.com/mozilla/geckodriver/releases/download/${GECKODRIVER_VERSION}/geckodriver-${GECKODRIVER_VERSION}-linux64.tar.gz" && \
-    tar -xzf /tmp/gecko.tar.gz -C /usr/local/bin && \
+      "https://github.com/mozilla/geckodriver/releases/download/${GECKODRIVER_VERSION}/geckodriver-${GECKODRIVER_VERSION}-${gecko_arch}.tar.gz"; \
+    tar -xzf /tmp/gecko.tar.gz -C /usr/local/bin; \
     chmod +x /usr/local/bin/geckodriver
 
 # --- runtime ----------------------------------------------------------------
-FROM --platform=linux/amd64 python:3.12-slim AS runtime
+# No platform pin: BuildKit builds this stage once per requested target
+# platform. firefox-esr ships for both amd64 and arm64 in Debian.
+FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

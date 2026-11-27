@@ -13,6 +13,26 @@ diesel::table! {
     }
 }
 
+// Password hashes live apart from accounts so they can't end up in an account response by accident.
+diesel::table! {
+    passwords (account_id) {
+        account_id -> Varchar,
+        // Argon2id PHC string (includes the salt and parameters).
+        password_hash -> Text,
+        updated -> Nullable<BigInt>
+    }
+}
+
+// id is the SHA-256 (hex) of the reset token emailed to the person.
+diesel::table! {
+    password_resets (id) {
+        id -> Varchar,
+        account_id -> Varchar,
+        created -> Nullable<BigInt>,
+        expires -> BigInt
+    }
+}
+
 diesel::table! {
     crawler_queue (id) {
         id -> BigInt,
@@ -25,14 +45,17 @@ diesel::table! {
     }
 }
 
+// A signed-in browser (or other client). Created at sign-in with the ed25519 public key the client generated; every
+// request it makes after that carries an RFC 9421 signature with keyid = id. Signing out deletes the row.
 diesel::table! {
     device (id) {
         id -> Varchar,
         account_id -> Varchar,
         name -> Nullable<Text>,
+        // Raw 32-byte ed25519 public key, base64.
         public_key -> Text,
         created -> BigInt,
     }
 }
 
-diesel::allow_tables_to_appear_in_same_query!(accounts, crawler_queue, device);
+diesel::allow_tables_to_appear_in_same_query!(accounts, passwords, password_resets, crawler_queue, device);

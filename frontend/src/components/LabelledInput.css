@@ -1,0 +1,30 @@
+.labelled_input {
+    display: flex;
+    flex-direction: column;
+    row-gap: 4px;
+}
+
+.labelled_input_expanded {
+    width: 100%;
+}
+
+.labelled_input_expanded input {
+    width: 100%;
+}
+
+.labelled_input_header {
+    font-size: 14px;
+    /* font-weight: bold; */
+}
+
+.labelled_input_input {
+    /* width: 94.2%; */
+    width: 100%;
+}
+
+.labelled_input_content {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+}

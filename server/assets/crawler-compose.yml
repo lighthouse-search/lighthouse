@@ -1,0 +1,62 @@
+# Lighthouse crawler — compose project written out by `lighthouse crawler setup`.
+#
+# This file is embedded in the `lighthouse` binary (include_str!) and dropped
+# into the crawler state dir at setup time, so the CLI works on a bare VPS with
+# no source checkout. It pulls the published image rather than building from
+# source; override the tag with CRAWLER_IMAGE in .env if you build your own.
+#
+# The crawler renders arbitrary pages from the open web, so it's treated as
+# hostile workload: non-root user, read-only root FS, all caps dropped, no
+# privilege escalation, in-memory tmpfs for everything it writes. This mirrors
+# the k8s securityContext in kubernetes/30-lighthouse.yaml.
+
+services:
+  crawler:
+    image: ${CRAWLER_IMAGE:-ghcr.io/lighthouse-search/lighthouse-crawler:latest}
+    restart: unless-stopped
+
+    environment:
+      lighthouse_host: ${LIGHTHOUSE_HOST:?Set LIGHTHOUSE_HOST in .env}
+      EXTENSION_DIR: /tmp/extension
+      TMPDIR: /tmp
+      CRAWLER_INTERVAL: ${CRAWLER_INTERVAL:-15}
+
+    # The image is one-shot (crawl ONE url, exit). Wrap its entrypoint in a loop
+    # so it keeps pulling jobs. tini stays PID 1 to reap Firefox/geckodriver
+    # children. `$$VAR` is escaped so it's read from the container env at
+    # runtime, not substituted by compose at parse time.
+    entrypoint:
+      - /usr/bin/tini
+      - --
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          /app/entrypoint.sh || echo "crawl iteration exited non-zero ($?), continuing"
+          sleep "$${CRAWLER_INTERVAL:-15}"
+        done
+
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    shm_size: 256mb
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      - /home/crawler:size=256m,mode=0700,uid=10001,gid=10001
+
+    deploy:
+      replicas: ${CRAWLER_REPLICAS:-3}
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+        reservations:
+          memory: 384M
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

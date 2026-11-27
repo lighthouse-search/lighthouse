@@ -1,0 +1,31 @@
+.search_result {
+    display: flex;
+    flex-direction: column;
+    row-gap: 4px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+.search_result_link_information {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    column-gap: 4px;
+}
+
+.search_result_favicon {
+    width: 20px;
+    height: 20px;
+}
+
+.search_result_url {
+    font-size: 14px;
+}
+
+.search_result_title {
+    font-size: 18px;
+}
+
+.search_result_description {
+    font-size: 14px;
+}

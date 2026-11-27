@@ -1,0 +1,8 @@
+# Build context is the repo root (see server/Dockerfile).
+**/node_modules
+**/target
+**/.next
+**/_static
+frontend/lighthouse-npm/dist
+frontend/certificates
+.git

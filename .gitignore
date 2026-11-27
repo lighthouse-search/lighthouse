@@ -1,61 +1,19 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-/.next
-
-# dependencies
-/server/frontend/node_modules
-/server/frontend/.pnp
-/server/frontend/.pnp.js
-
-# testing
-/server/frontend/coverage
-
-# next.js
-/frontend/admin/.next
-/frontend/lighthouse/_static
-
-/frontend/admin/public/placeholders
-/frontend/lighthouse/public/placeholders
-
-# production
-/server/frontend/build
+# The frontend and its client library have their own: frontend/.gitignore, frontend/lighthouse-npm/.gitignore.
 
 # misc
 *.DS_Store*
 *node_modules*
 
-# debug
-/frontend/npm-debug.log*
-/frontend/yarn-debug.log*
-/frontend/yarn-error.log*
-
 # generated - Rust
 target
 
-# nextjs
+# certificates
 certificates
-
-# local env files
-/server/frontend/.env.local
-/server/frontend/.env.development.local
-/server/frontend/.env.test.local
-/server/frontend/.env.production.local
-server/.DS_Store
-/frontend/admin/_static
-
-/.guard
-/frontend/lighthouse/.next
-frontend/lighthouse/certificates/localhost-key.pem
-
-.DS_Store
-/frontend/lighthouse/certificates
-
 *.pem
 *.cert
 *.crt
 
-/crawling/queue-trafficlight/example/config/dev
 /example/dev
-.DS_Store
 
-kubernetes/
+kubernetes/*

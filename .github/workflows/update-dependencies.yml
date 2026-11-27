@@ -35,7 +35,7 @@ jobs:
       # Rust crates: refresh Cargo.lock within the semver ranges in Cargo.toml.
       - name: Update Rust dependencies
         run: |
-          for dir in server crawling/queue-trafficlight; do
+          for dir in server; do
             if [ -f "$dir/Cargo.toml" ]; then
               echo "::group::cargo update ($dir)"
               (cd "$dir" && cargo update)
@@ -50,7 +50,7 @@ jobs:
         env:
           YARN_NODE_LINKER: node-modules
         run: |
-          for dir in . frontend/lighthouse libraries/npm; do
+          for dir in . frontend frontend/lighthouse-npm; do
             if [ -f "$dir/package.json" ]; then
               echo "::group::node update ($dir)"
               if [ -f "$dir/yarn.lock" ]; then

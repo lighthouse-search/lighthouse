@@ -1,6 +1,7 @@
 # Prerequisites
 - A search backend — either [Elasticsearch](https://www.elastic.co/downloads/elasticsearch) or [OpenSearch](https://opensearch.org/downloads.html). Lighthouse speaks to both via the same REST API.
-- [MariaDB](https://mariadb.com)
+- [MariaDB](https://mariadb.com) (or MySQL)
+- [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/) 22+
 
 ### Prerequisites via Docker
 
@@ -22,13 +23,29 @@ docker run --detach --name some-mariadb --env MARIADB_ROOT_PASSWORD=my-secret-pw
 
 # Setup
 
-## 1. Set environment variables
-These environment variables will be referenced in your configuration. Sensitive information (like tokens) is **never** stored in configurations for security.
+## 1. Create the database tables
+```
+mysql -u root -p < sql/create_tables.sql
+```
+Upgrading an existing database? Run the files in [`sql/migrations/`](/sql/migrations) that are newer than it instead.
 
+## 2. Configure
+Copy [`example/lighthouse-dev-config.toml`](/example/lighthouse-dev-config.toml) and point `[database.mysql]` at your database. Sensitive information (like passwords) is **never** stored in configurations: the config names an environment variable (`password_env`) and the value goes there.
+
+```
+[database.mysql]
+username = "example-user"
+password_env = "mysql_password"
+hostname = "127.0.0.1"
+port = 3306
+database = "lighthouse"
+```
+
+`[access]` decides who can use the instance: `require_signin = true` makes searching sign-in only, and `allow_signup = false` closes the signup page (create accounts with the CLI instead, below). `[smtp]` is optional; without it, password reset links are printed to the server's log.
+
+## 3. Set environment variables
 `search_backend` is optional and defaults to `elasticsearch`; set it to `opensearch` if you're pointing at an OpenSearch cluster. The legacy `elastic_*` variable names are still honored as a fallback for `search_*`.
 ```
-export lighthouse_config=$(cat ../example/coastguard-dev-config.toml) &&
-guard_config=$(cat ../example/guard-dev-config.toml) &&
 export mysql_password="[YOUR_MYSQL_PASSWORD]" &&
 export smtp_password="[YOUR_SMTP_PASSWORD]" &&
 export search_backend="elasticsearch" &&  # or "opensearch"
@@ -37,19 +54,25 @@ export search_username="[YOUR_SEARCH_USERNAME]" &&
 export search_password="[YOUR_SEARCH_PASSWORD]"
 ```
 
-## 2. Specify your environment variables in your [configuration](/example/coastguard-dev-config.toml)
+## 4. Run
+From the repo root, start the API server and the frontend together:
+```
+make dev CONFIG=../path/to/your-config.toml
+```
+The frontend is at https://localhost:5454 (with hot reload) and the API at http://localhost:4459. The server also serves the frontend's last build (`cd frontend && npm run build`) at http://localhost:4459, as it does in production. Or run the server on its own:
+```
+cd server && cargo run -- --config ../path/to/your-config.toml
+```
+In Docker/Kubernetes, put the whole config in the `lighthouse_config` environment variable instead of passing `--config`.
 
+## 5. Create an account
+Sign up from the frontend (`/signup`), or from the command line, which works even with signups closed:
 ```
-[database.mysql]
-username = "example-user"
-password_env = "mysql_password"
-hostname = "127.0.0.1"
-port = 3306
-database = "YOUR_SQL_DATABASE"
+make create-account EMAIL=you@example.com CONFIG=../path/to/your-config.toml
 ```
+`make reset-password EMAIL=...` sets a new password for an account and signs it out everywhere.
 
-## 2. Run server
-### Run server (via executable)
-```
-cargo run
-```
+# How signing in works
+Lighthouse has its own accounts (it used to use [Guard](https://github.com/oracularhades/guard)). Accounts sign in with an email and password (hashed with Argon2id). Signing in enrols the browser as a *device*: it generates an ed25519 keypair, sends the public key, and keeps the private key in localStorage. Every request after that carries an [RFC 9421 HTTP Message Signature](https://www.rfc-editor.org/rfc/rfc9421) made with that key, covering the method, host, path, query and a digest of the body, which the server checks against the device's public key. The server only stores public keys, so its database can't be used to sign in. Signing out deletes the device; changing a password signs out every other device, and resetting one signs out all of them.
+
+Accounts from the Guard era have no password yet: they set one with "Forgot password?" on the sign-in page, or an admin sets one with `reset-password`.

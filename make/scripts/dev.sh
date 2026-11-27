@@ -5,7 +5,9 @@ set -uo pipefail
 
 API_PORT="${API_PORT:-4459}"
 API_ENDPOINT="${API_ENDPOINT:-http://localhost:${API_PORT}}"
-FRONTEND_DIR="${FRONTEND_DIR:-frontend/lighthouse}"
+FRONTEND_DIR="${FRONTEND_DIR:-frontend}"
+# Relative to server/, where cargo runs.
+CONFIG="${CONFIG:-../example/lighthouse-dev-config.toml}"
 
 pids=()
 cleanup() {
@@ -18,11 +20,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "Starting API server on port ${API_PORT}..."
-( cd server && lighthouse_port="${API_PORT}" cargo run ) &
+( cd server && LIGHTHOUSE_ADDRESS="0.0.0.0:${API_PORT}" cargo run -- --config "${CONFIG}" ) &
 pids+=("$!")
 
 echo "Starting frontend (API endpoint: ${API_ENDPOINT})..."
-( cd "${FRONTEND_DIR}" && NEXT_PUBLIC_api_endpoint="${API_ENDPOINT}" yarn dev ) &
+( cd "${FRONTEND_DIR}" && NEXT_PUBLIC_api_endpoint="${API_ENDPOINT}" npm run dev ) &
 pids+=("$!")
 
 # Block until a process exits; the trap then tears the rest down.

@@ -1,9 +1,3 @@
-[metadata]
-hostname = ["127.0.0.1"]
-
-[authentication_placeholder.guard]
-hostname = "guard.example.com"
-
 [database.mysql]
 username = "example-user"
 password_env = "example_user_mysql_password"
@@ -17,6 +11,7 @@ secret_access_key_env = "s3_secret_access_key"
 endpoint_url = "https://xxxx.r2.cloudflarestorage.com"
 region = "auto"
 
+# Optional: used to email password reset links. Without it, the server prints reset links to its log instead.
 [smtp]
 host="smtp.sendgrid.net"
 port=587
@@ -25,3 +20,8 @@ from_alias="Example"
 from_header="noreply@paperplane.example.com"
 reply_to_address="noreply@paperplane.example.com"
 password_env="smtp_password"
+
+# Who can use the instance and join it.
+[access]
+require_signin = false   # true: searching only for signed-in accounts
+allow_signup = true      # false: no signups from the site (make accounts with: lighthouse create-account <email>)

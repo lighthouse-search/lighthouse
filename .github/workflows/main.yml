@@ -26,12 +26,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # amd64-only for now: building the Rust server under QEMU emulation
+          # for arm64 would make every build far slower.
           - name: server
             image: ghcr.io/${{ github.repository }}
             dockerfile: ./server/Dockerfile
+            platforms: linux/amd64
+          # The crawler is cleanly portable — published as a multi-arch manifest
+          # so it pulls on amd64 and arm64 hosts alike.
           - name: crawler
             image: ghcr.io/${{ github.repository }}-crawler
             dockerfile: ./crawling/crawler/firefox-agent/Dockerfile
+            platforms: linux/amd64,linux/arm64
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -39,6 +45,10 @@ jobs:
     # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it.
     - name: Checkout master
       uses: actions/checkout@main
+
+    # Enables building arm64 images on the amd64 runner via emulation.
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
@@ -59,6 +69,7 @@ jobs:
       with:
         file: ${{ matrix.dockerfile }}
         context: ./
+        platforms: ${{ matrix.platforms }}
         push: true
         tags: |
           ${{ matrix.image }}:${{ github.ref_name == 'main' && 'latest' || format('{0}-latest', github.ref_name) }}

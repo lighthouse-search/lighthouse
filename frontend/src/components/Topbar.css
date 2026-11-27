@@ -1,0 +1,38 @@
+.topbar {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    height: 45px;
+    padding: 8px;
+
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+
+    overflow-x: scroll;
+}
+
+.topbar .left {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    column-gap: 8px;
+}
+
+.topbar .left .logo_title {
+    font-size: 18px;
+    color: white;
+}
+
+.topbar .right {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    column-gap: 8px;
+}
+
+.topbar .right a {
+    text-decoration: underline;
+    font-size: 16px;
+    color: white;
+}

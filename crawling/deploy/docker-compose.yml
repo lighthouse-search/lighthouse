@@ -1,0 +1,82 @@
+# Lighthouse crawler — single-VPS Docker Compose deployment.
+#
+# This is the docker-compose equivalent of the k8s CronJob in
+# kubernetes/30-lighthouse.yaml. The crawler renders arbitrary pages from the
+# open web, so it's treated as hostile workload: non-root user, read-only root
+# filesystem, all Linux capabilities dropped, no privilege escalation, and
+# in-memory tmpfs for everything it needs to write.
+#
+# The firefox-agent image is one-shot by design (crawl ONE url, then exit).
+# k8s gives it a CronJob; here we wrap the existing /app/entrypoint.sh in a
+# shell loop that re-runs it every CRAWLER_INTERVAL seconds and survives a
+# failed iteration. Scale throughput with CRAWLER_REPLICAS (each replica is an
+# independent crawl loop; the queue API hands each one a different URL).
+#
+# Usage is driven by ./setup.sh, but you can also run it directly:
+#   docker compose --env-file .env up -d --build
+
+services:
+  crawler:
+    build:
+      # Build context is the REPO ROOT so the Dockerfile's `COPY crawling/...`
+      # paths resolve (see the header comment in the Dockerfile).
+      context: ../..
+      dockerfile: crawling/crawler/firefox-agent/Dockerfile
+    image: lighthouse-crawler:local
+    restart: unless-stopped
+
+    environment:
+      # The Lighthouse server that serves /api/native-v1/crawler/queue and
+      # /api/native-v1/crawler/index. Required — fails fast if unset.
+      lighthouse_host: ${LIGHTHOUSE_HOST:?Set LIGHTHOUSE_HOST in .env}
+      # Where entrypoint.sh stages the writable copy of the extension. Kept
+      # under /tmp because the root FS is read-only (tmpfs mount below).
+      EXTENSION_DIR: /tmp/extension
+      # Selenium / Firefox scratch space — pinned to the in-memory tmpfs so
+      # nothing a hostile page writes ever lands on the VPS disk.
+      TMPDIR: /tmp
+      CRAWLER_INTERVAL: ${CRAWLER_INTERVAL:-15}
+
+    # Re-run the one-shot crawler on a loop. tini stays as PID 1 to reap the
+    # Firefox/geckodriver child processes each iteration spawns. `$$VAR` is
+    # escaped so the value is read from the container env at runtime, not
+    # substituted by compose at parse time.
+    entrypoint:
+      - /usr/bin/tini
+      - --
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          /app/entrypoint.sh || echo "crawl iteration exited non-zero ($?), continuing"
+          sleep "$${CRAWLER_INTERVAL:-15}"
+        done
+
+    # --- Isolation (mirrors the k8s securityContext) ------------------------
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Firefox can crash if /dev/shm is too small; the 64MB default is tight.
+    shm_size: 256mb
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      - /home/crawler:size=256m,mode=0700,uid=10001,gid=10001
+
+    deploy:
+      # Number of concurrent crawl loops. Honored by `docker compose up` in
+      # Compose v2 without swarm.
+      replicas: ${CRAWLER_REPLICAS:-3}
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+        reservations:
+          memory: 384M
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

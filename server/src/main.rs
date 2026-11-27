@@ -1,70 +1,54 @@
-// // #[cfg(test)] mod tests;
+// #[cfg(test)] mod tests;
 
-// // The project uses `Capitalized_snake_case` struct names as a deliberate
-// // convention, and keeps scaffolding structs/helpers for in-progress endpoints
-// // (websockets, guard, etc.). Allow both crate-wide rather than churn every
-// // call site or delete planned API surface.
-// #![allow(non_camel_case_types, dead_code)]
-
-mod diesel_mysql;
+mod routes;
+mod cli;
 mod global;
 mod structs;
 mod responses;
 mod tables;
 mod database;
-mod search;
-mod security;
-mod proxy;
-// mod guard;
+
+mod endpoints {
+    pub mod native_api {
+        pub mod account;
+        pub mod admin;
+        pub mod auth;
+        pub mod crawler;
+        pub mod query;
+    }
+    pub mod opensearch;
+}
 
 pub mod globals {
+    pub mod access;
+    pub mod auth;
+    pub mod crawl_queue;
     pub mod environment_variables;
+    pub mod http_signature;
+    pub mod search;
     pub mod text;
 }
 
-pub mod endpoint {
-    pub mod account;
-    pub mod query;
-    pub mod crawler;
-    // pub mod metadata;
-    pub mod admin {
-        pub mod index;
-    }
-    pub mod misc;
-}
+use axum::extract::{FromRequestParts, OptionalFromRequestParts};
+use axum::http::request::Parts;
 
-pub mod network {
-    pub mod port;
-}
-
-pub mod crawl {
-    pub mod queue;
-}
-
-use std::env;
-
+use clap::Parser;
 use once_cell::sync::Lazy;
-use toml::Value;
 
-use crate::network::port::find_available_port;
+use std::convert::Infallible;
+use std::collections::HashMap;
+use std::env;
+use std::error::Error;
+
+use crate::cli::{Cli, Command};
+use crate::responses::*;
 use crate::structs::*;
 
 use diesel::MysqlConnection;
 use diesel::r2d2::{self, ConnectionManager};
 
-use tokio::sync::{mpsc, Mutex};
-use tokio_tungstenite::tungstenite::protocol::Message;
-
-use tower_http::catch_panic::CatchPanicLayer;
-
-// Re-exported as `crate::ES` so existing call sites
-// (`use crate::ES; ES.search(...)`) keep working unchanged.
-pub use crate::search::CLIENT as ES;
-
-pub static CHANNEL: Lazy<(Mutex<mpsc::UnboundedSender<Message>>, Mutex<mpsc::UnboundedReceiver<Message>>)> = Lazy::new(|| {
-    let (tx, rx) = mpsc::unbounded_channel(); // Use tokio's mpsc::channel instead of std::sync
-    (Mutex::new(tx), Mutex::new(rx))
-});
+// Re-exported as `crate::ES` so search call sites read `ES.search(...)`.
+pub use crate::globals::search::CLIENT as ES;
 
 // Create a type alias for the connection pool
 type Pool = r2d2::Pool<ConnectionManager<MysqlConnection>>;
@@ -81,57 +65,110 @@ pub static CONFIG_VALUE: Lazy<Config> = Lazy::new(|| {
     get_config().expect("Failed to get config")
 });
 
-fn get_config() -> Result<Config, String> {
-    let environment_variable = "lighthouse_config";
-    let config_str: String = match env::var(environment_variable).ok() {
-        Some(val) => {
-            println!("Value of {}: {}", environment_variable, val);
-            val
+// `--config <path>` (or `--config=<path>`) on the command line, e.g.
+//   cargo run -- --config ../example/lighthouse-dev-config.toml
+// Read straight from the arguments because the config is loaded lazily, possibly before clap has run.
+fn config_path_arg() -> Option<String> {
+    let mut args = env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if let Some(path) = arg.strip_prefix("--config=") {
+            return Some(path.to_string());
         }
-        None => {
-            return Err(format!("Missing \"{}\" environment variable", environment_variable).into());
+        if (arg == "--config") {
+            return args.next();
         }
+    }
+    None
+}
+
+// The config file from the command line, otherwise the whole TOML from the lighthouse_config environment variable (Docker/Kubernetes).
+fn get_config() -> Result<Config, Box<dyn Error>> {
+    let config_value = if let Some(path) = config_path_arg() {
+        println!("Using config file {}", path);
+        std::fs::read_to_string(&path).map_err(|e| format!("Couldn't read config file \"{}\": {}", path, e))?
+    } else if let Ok(val) = env::var("lighthouse_config") {
+        println!("Using config from the lighthouse_config environment variable");
+        val
+    } else {
+        return Err("No config: pass --config <path> (e.g. cargo run -- --config ../example/lighthouse-dev-config.toml) or set the \"lighthouse_config\" environment variable".into());
     };
 
-    let config_value: Value = toml::from_str(&config_str).unwrap();
-    let config: Config = serde_json::from_value(serde_json::to_value(config_value).expect("Failed to convert config value from toml to serde::json")).expect("Failed to parse config");
+    let config: Config = toml::from_str(&config_value)?;
 
     Ok(config)
 }
 
-// pub static GUARD_HOSTNAME_TO_USE: Lazy<Guard_hostname_to_use> = Lazy::new(|| {
-//     build_guard_hostname_to_use().expect("build_guard_hostname_to_use() failed")
-// });
+fn main() {
+    // No subcommand (or `serve`) boots the API server. The other commands run instead of it and exit.
+    let cli = Cli::parse();
+    let result = match cli.command {
+        None | Some(Command::Serve) => {
+            serve();
+            Ok(())
+        },
+        Some(Command::Crawler(args)) => cli::crawler::run(args),
+        Some(Command::CreateAccount(args)) => cli::account::create(args),
+        Some(Command::ResetPassword(args)) => cli::account::reset_password(args),
+    };
+
+    if let Err(err) = result {
+        eprintln!("error: {err:#}");
+        std::process::exit(1);
+    }
+}
 
 #[tokio::main]
-async fn main() {
+async fn serve() {
     env_logger::init();
-
-    // if (GUARD_HOSTNAME_TO_USE.use_local_guard == true) {
-    //     GUARD_HOSTNAME_TO_USE.local_port.expect("Missing GUARD_HOSTNAME_TO_USE.local_port");
-    //     start_guard(GUARD_HOSTNAME_TO_USE.local_port.unwrap()).await;
-    // }
 
     // Promote `considering` URLs to `pending` so the crawl queue API has work
     // to hand out.
-    std::thread::spawn(crate::crawl::queue::consider_queue);
+    std::thread::spawn(crate::globals::crawl_queue::consider_queue);
 
-    let app = diesel_mysql::router()
-        .layer(axum::middleware::from_fn(diesel_mysql::cors_middleware))
-        .layer(CatchPanicLayer::custom(diesel_mysql::handle_panic));
-
-    let port: u16 = env::var("lighthouse_port")
+    // Previously `lighthouse_port` (still honoured), defaulting to 0.0.0.0:4459.
+    let address = env::var("LIGHTHOUSE_ADDRESS")
         .ok()
-        .and_then(|p| p.parse().ok())
-        .unwrap_or(find_available_port().expect("Failed to find port"));
-    let addr = format!("0.0.0.0:{}", port);
+        .or_else(|| env::var("lighthouse_port").ok().map(|port| format!("0.0.0.0:{}", port)))
+        .unwrap_or("0.0.0.0:4459".to_string());
+    let listener = tokio::net::TcpListener::bind(&address).await.expect("Failed to bind address.");
+    log::info!("Listening on {}", address);
 
-    let listener = tokio::net::TcpListener::bind(&addr)
-        .await
-        .expect("Failed to bind web server");
+    axum::serve(listener, routes::router()).await.expect("Server error.");
+}
 
-    log::info!("Starting (axum) webserver on {}...", addr);
-    axum::serve(listener, app)
-        .await
-        .expect("Failed to start web server");
+impl<S: Send + Sync> FromRequestParts<S> for Headers {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        // Repeated headers are joined rather than the last one winning.
+        let mut value: HashMap<String, String> = HashMap::new();
+        for (name, header_value) in parts.headers.iter() {
+            let Ok(header_value) = header_value.to_str() else { continue };
+            let separator = if name == axum::http::header::COOKIE { "; " } else { ", " };
+            value.entry(name.to_string())
+                .and_modify(|existing| { existing.push_str(separator); existing.push_str(header_value); })
+                .or_insert_with(|| header_value.to_string());
+        }
+
+        Ok(Headers { headers_map: value })
+    }
+}
+
+// Lets handlers take the authenticated device as a parameter. Use Option<Request_authentication_output> for endpoints
+// where signing in is optional. The signature itself is verified once per request, by the authentication middleware
+// (globals/access.rs), which leaves the result in the request's extensions.
+impl<S: Send + Sync> FromRequestParts<S> for Request_authentication_output {
+    type Rejection = Api_error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        parts.extensions.get::<Request_authentication_output>().cloned().ok_or(Api_error::unauthorized())
+    }
+}
+
+impl<S: Send + Sync> OptionalFromRequestParts<S> for Request_authentication_output {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Option<Self>, Self::Rejection> {
+        Ok(parts.extensions.get::<Request_authentication_output>().cloned())
+    }
 }
