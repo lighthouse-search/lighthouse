@@ -94,10 +94,10 @@ pub fn email_validation(email: &str) -> bool {
 
 pub fn password_validation(password: &str) -> Result<(), String> {
     let length = password.chars().count();
-    if (length < PASSWORD_MIN_LENGTH) {
+    if length < PASSWORD_MIN_LENGTH {
         return Err(format!("Passwords must be at least {} characters.", PASSWORD_MIN_LENGTH));
     }
-    if (length > PASSWORD_MAX_LENGTH) {
+    if length > PASSWORD_MAX_LENGTH {
         return Err(format!("Passwords can't be longer than {} characters.", PASSWORD_MAX_LENGTH));
     }
     Ok(())
@@ -106,7 +106,7 @@ pub fn password_validation(password: &str) -> Result<(), String> {
 // A device's public key: a raw 32-byte ed25519 key, base64 (what WebCrypto's exportKey("raw", ...) gives, encoded).
 pub fn public_key_validation(public_key: &str) -> Result<(), String> {
     let bytes = BASE64_STANDARD.decode(public_key.trim()).map_err(|_| "body.public_key isn't valid base64.".to_string())?;
-    if (bytes.len() != 32) {
+    if bytes.len() != 32 {
         return Err("body.public_key must be a raw 32-byte ed25519 public key.".to_string());
     }
     let key: [u8; 32] = bytes.try_into().unwrap();
@@ -114,7 +114,7 @@ pub fn public_key_validation(public_key: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub enum New_account_error {
+pub enum NewAccountError {
     // Bad input; the message says what to fix.
     Invalid(String),
     // The email already belongs to someone.
@@ -123,25 +123,25 @@ pub enum New_account_error {
 }
 
 /// Creates an account with a password after the same checks signup makes. Used by signup and the CLI.
-pub async fn create_account(db: &mut MysqlConnection, email: &str, name: Option<String>, password: String) -> Result<Accounts, New_account_error> {
+pub async fn create_account(db: &mut MysqlConnection, email: &str, name: Option<String>, password: String) -> Result<Accounts, NewAccountError> {
     let email = normalise_email(email);
     let name = name.map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
-    if (!email_validation(&email)) {
-        return Err(New_account_error::Invalid("That doesn't look like an email address.".to_string()));
+    if !email_validation(&email) {
+        return Err(NewAccountError::Invalid("That doesn't look like an email address.".to_string()));
     }
-    password_validation(&password).map_err(New_account_error::Invalid)?;
-    if (name.as_ref().map(|name| name.chars().count() > 100).unwrap_or(false)) {
-        return Err(New_account_error::Invalid("Names can't be longer than 100 characters.".to_string()));
+    password_validation(&password).map_err(NewAccountError::Invalid)?;
+    if name.as_ref().map(|name| name.chars().count() > 100).unwrap_or(false) {
+        return Err(NewAccountError::Invalid("Names can't be longer than 100 characters.".to_string()));
     }
 
-    let failed = |e: diesel::result::Error| New_account_error::Failed(e.to_string());
+    let failed = |e: diesel::result::Error| NewAccountError::Failed(e.to_string());
     // The column's collation is case-insensitive, so this also catches the same email in different case.
     let email_in_use = accounts::table.filter(accounts::email.eq(&email)).select(accounts::id).first::<String>(db).optional().map_err(failed)?;
-    if (email_in_use.is_some()) {
-        return Err(New_account_error::Taken("An account with that email already exists. Try signing in, or reset your password.".to_string()));
+    if email_in_use.is_some() {
+        return Err(NewAccountError::Taken("An account with that email already exists. Try signing in, or reset your password.".to_string()));
     }
 
-    let password_hash = hash_password(password).await.map_err(|e| New_account_error::Failed(e.to_string()))?;
+    let password_hash = hash_password(password).await.map_err(|e| NewAccountError::Failed(e.to_string()))?;
     let account = Accounts {
         id: generate_random_id(),
         name,
@@ -202,7 +202,7 @@ pub fn devices_delete_all(db: &mut MysqlConnection, account_id: &str, keep: Opti
 
 /// Checks a request's RFC 9421 signature against the device it names, and returns who sent it.
 /// `body` is the whole request body: when there is one, the signature has to cover its Content-Digest.
-pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> Result<Request_authentication_output, String> {
+pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> Result<RequestAuthenticationOutput, String> {
     let header = |name: &str| parts.headers.get(name).and_then(|value| value.to_str().ok());
 
     let signature_input = header("signature-input").ok_or("Missing Signature-Input header.")?;
@@ -210,11 +210,11 @@ pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> R
     let parsed = http_signature::parse(signature_input, signature)?;
 
     for component in REQUIRED_COMPONENTS {
-        if (!parsed.components.iter().any(|covered| covered == component)) {
+        if !parsed.components.iter().any(|covered| covered == component) {
             return Err(format!("The signature must cover \"{}\".", component));
         }
     }
-    if (!body.is_empty() && !parsed.components.iter().any(|covered| covered == "content-digest")) {
+    if !body.is_empty() && !parsed.components.iter().any(|covered| covered == "content-digest") {
         return Err("The signature must cover \"content-digest\" when the request has a body.".to_string());
     }
 
@@ -226,7 +226,7 @@ pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> R
     .optional()
     .map_err(|e| format!("Database error: {}", e))?;
     let (device, account) = row.ok_or("Unknown device (it may have been signed out).")?;
-    if (account.is_suspended()) {
+    if account.is_suspended() {
         return Err("This account is suspended.".to_string());
     }
 
@@ -242,7 +242,7 @@ pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> R
     };
     http_signature::verify_parsed(&parsed, &device.public_key, Some(&ctx), Some(SIGNATURE_MAX_AGE_SECS))?;
 
-    Ok(Request_authentication_output {
+    Ok(RequestAuthenticationOutput {
         account_id: device.account_id,
         device_id: device.id
     })

@@ -11,19 +11,19 @@ use crate::structs::*;
 use crate::ES;
 
 #[derive(Debug, Default, Deserialize)]
-pub struct Query_list_params {
+pub struct QueryListParams {
     pub query: Option<String>,
     pub filter: Option<String>,
 }
 
 // Open to everyone unless [access] require_signin is on (globals/access.rs).
-pub async fn query_list(Query(params): Query<Query_list_params>) -> Api_result {
-    let Query_list_params { query, filter: _ } = params;
+pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
+    let QueryListParams { query, filter: _ } = params;
     let mut timing_markers = Vec::new();
     timing_markers.push(get_timestamp());
 
     if is_null_or_whitespace(query.clone()) {
-        return Err(Api_error::bad_request("params.query is null or whitespace."));
+        return Err(ApiError::bad_request("params.query is null or whitespace."));
     }
     
     let query_unwrapped = query.unwrap();
@@ -91,7 +91,7 @@ pub async fn query_list(Query(params): Query<Query_list_params>) -> Api_result {
 
     if response_body["error"].is_null() == false {
         println!("search backend returned an error: {}", response_body.clone());
-        return Err(Api_error::internal("Sorry, something went wrong."));
+        return Err(ApiError::internal("Sorry, something went wrong."));
     }
 
     timing_markers.push(get_timestamp() - timing_markers[0]);

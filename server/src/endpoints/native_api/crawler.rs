@@ -13,10 +13,10 @@ use opensearch::{BulkOperation, BulkParts};
 use url::Url;
 
 // TODO: This needs to be locked to crawlers only; crawlers don't authenticate yet.
-pub async fn crawler_index(Json(body): Json<Crawler_index_body>) -> Api_result {
+pub async fn crawler_index(Json(body): Json<CrawlerIndexBody>) -> ApiResult {
     let mut db = crate::DB_POOL.get()?;
 
-    let actions = body.actions.clone().ok_or(Api_error::bad_request("body.actions is required."))?;
+    let actions = body.actions.clone().ok_or(ApiError::bad_request("body.actions is required."))?;
 
     // TODO: Return errors here.
     for data in actions.clone() {
@@ -27,7 +27,7 @@ pub async fn crawler_index(Json(body): Json<Crawler_index_body>) -> Api_result {
         if data.content.is_none() == true  {
             
         }
-        let content_unwrapped: Crawler_index_body_action_content = data.content.clone().expect("missing body.content");
+        let content_unwrapped: CrawlerIndexBodyActionContent = data.content.clone().expect("missing body.content");
         if is_null_or_whitespace(content_unwrapped.title.clone()) == true  {
 
         }
@@ -45,7 +45,7 @@ pub async fn crawler_index(Json(body): Json<Crawler_index_body>) -> Api_result {
 
     for data in actions.clone() {
         let url: String = data.url.clone().expect("missing body.url");
-        let content: Crawler_index_body_action_content = data.content.clone().expect("missing body.content");
+        let content: CrawlerIndexBodyActionContent = data.content.clone().expect("missing body.content");
 
         let created: i64 = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -92,7 +92,7 @@ pub async fn crawler_index(Json(body): Json<Crawler_index_body>) -> Api_result {
     .filter(crate::tables::crawler_queue::url.eq_any(
         url_queue.iter().map(|x| x.url.clone()).collect::<Vec<String>>()
     ))
-    .load::<Crawler_queue>(&mut *db)?;
+    .load::<CrawlerQueue>(&mut *db)?;
 
     for (_, item) in existing_urls.iter().enumerate() {
         if let Some(pos) = url_queue.iter().position(|x| *x.url == item.url.clone().unwrap()) {
@@ -116,7 +116,7 @@ pub async fn crawler_index(Json(body): Json<Crawler_index_body>) -> Api_result {
     }))
 }
 
-pub async fn crawler_queue() -> Api_result {
+pub async fn crawler_queue() -> ApiResult {
     let mut db = crate::DB_POOL.get()?;
 
     let node_id = std::env::var("lighthouse_node_id").unwrap_or_else(|_| "node-1".to_string());
@@ -129,7 +129,7 @@ pub async fn crawler_queue() -> Api_result {
         })),
         None => ok(json!({
             "ok": true,
-            "data": Vec::<Crawler_queue>::new()
+            "data": Vec::<CrawlerQueue>::new()
         })),
     }
 }

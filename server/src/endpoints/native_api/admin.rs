@@ -15,14 +15,14 @@ use uuid::Uuid;
 use url::Url;
 
 #[derive(Debug, Default, Deserialize)]
-pub struct Admin_index_list_params {
+pub struct AdminIndexListParams {
     pub ids: Option<String>,
     pub me: Option<bool>,
 }
 
 // TODO: This isn't verifying administrator permissions.
-pub async fn admin_index_list(_auth: Request_authentication_output, Query(query_params): Query<Admin_index_list_params>) -> Api_result {
-    let Admin_index_list_params { ids, me: _ } = query_params;
+pub async fn admin_index_list(_auth: RequestAuthenticationOutput, Query(query_params): Query<AdminIndexListParams>) -> ApiResult {
+    let AdminIndexListParams { ids, me: _ } = query_params;
     // TODO: This should have a dedicated function like video_get.
 
     let id: Vec<String> = match ids {
@@ -38,7 +38,7 @@ pub async fn admin_index_list(_auth: Request_authentication_output, Query(query_
     };
 
     if id.len() > 100 {
-        return Err(Api_error::bad_request("params.ids cannot be longer than 100."));
+        return Err(ApiError::bad_request("params.ids cannot be longer than 100."));
     }
     println!("id.len(): {}", id.len());
 
@@ -70,7 +70,7 @@ pub async fn admin_index_list(_auth: Request_authentication_output, Query(query_
 
     if response_body["error"].is_null() == false {
         println!("search backend returned an error: {}", response_body.clone());
-        return Err(Api_error::internal("Sorry, something went wrong."));
+        return Err(ApiError::internal("Sorry, something went wrong."));
     }
 
     let mut results: Vec<Value> = Vec::new();
@@ -91,11 +91,11 @@ pub async fn admin_index_list(_auth: Request_authentication_output, Query(query_
 }
 
 // TODO: This isn't verifying administrator permissions.
-pub async fn admin_index_update(_auth: Request_authentication_output, Json(body): Json<Admin_index_update_body>) -> Api_result {
-    let actions = body.actions.clone().ok_or(Api_error::bad_request("body.actions is required."))?;
+pub async fn admin_index_update(_auth: RequestAuthenticationOutput, Json(body): Json<AdminIndexUpdateBody>) -> ApiResult {
+    let actions = body.actions.clone().ok_or(ApiError::bad_request("body.actions is required."))?;
 
-    let mut actions_create: Vec<Admin_index_update_action> = Vec::new();
-    let mut actions_delete: Vec<Admin_index_update_action> = Vec::new();
+    let mut actions_create: Vec<AdminIndexUpdateAction> = Vec::new();
+    let mut actions_delete: Vec<AdminIndexUpdateAction> = Vec::new();
 
     // TODO: Errors here should return an array of errors, not break the validation string and return 1 by 1.
     let mut action_pos = -1;
@@ -106,7 +106,7 @@ pub async fn admin_index_update(_auth: Request_authentication_output, Json(body)
 
         if action == "create" {
             if data.url.is_none() == true || data.url.clone().unwrap().len() == 0 {
-                return Err(Api_error::bad_request(&format!("body.action[{}].url cannot be empty.", action_pos)));
+                return Err(ApiError::bad_request(&format!("body.action[{}].url cannot be empty.", action_pos)));
             }
 
             let mut pos = -1;
@@ -114,27 +114,27 @@ pub async fn admin_index_update(_auth: Request_authentication_output, Json(body)
                 pos = pos+1;
 
                 if url.starts_with("http://") == false && url.starts_with("https://") == false {
-                    return Err(Api_error::bad_request(&format!("body.action[{}].url[{}] must start with https or http.", action_pos, pos)));
+                    return Err(ApiError::bad_request(&format!("body.action[{}].url[{}] must start with https or http.", action_pos, pos)));
                 }
                 let parsed_url = Url::parse(&url);
                 if parsed_url.is_err() == true {
-                    return Err(Api_error::bad_request(&format!("body.action[{}].url[{}] is not a valid URL.", action_pos, pos)));
+                    return Err(ApiError::bad_request(&format!("body.action[{}].url[{}] is not a valid URL.", action_pos, pos)));
                 }
                 let parsed_url_unwrapped = Url::parse(&url).unwrap();
                 if parsed_url_unwrapped.scheme() != "https" && parsed_url_unwrapped.scheme() != "http" {
-                    return Err(Api_error::bad_request(&format!("body.action[{}].url[{}] must use https or http.", action_pos, pos)));
+                    return Err(ApiError::bad_request(&format!("body.action[{}].url[{}] must use https or http.", action_pos, pos)));
                 }
             }
 
             actions_create.push(data.clone());
         } else if action == "delete" {
             if data.id.is_none() {
-                return Err(Api_error::bad_request(&format!("body.action[{}].id cannot be empty.", action_pos)));
+                return Err(ApiError::bad_request(&format!("body.action[{}].id cannot be empty.", action_pos)));
             }
 
             actions_delete.push(data.clone());
         } else {
-            return Err(Api_error::bad_request(&format!("body.action[{}].action must be create/delete.", action_pos)));
+            return Err(ApiError::bad_request(&format!("body.action[{}].action must be create/delete.", action_pos)));
         }
     };
 

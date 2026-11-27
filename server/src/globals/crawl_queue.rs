@@ -2,20 +2,20 @@ use diesel::prelude::*;
 use diesel::MysqlConnection;
 
 use crate::global::get_timestamp;
-use crate::structs::Crawler_queue;
+use crate::structs::CrawlerQueue;
 use crate::tables::crawler_queue;
 
 /// Reads the oldest `pending` URL from SQL and atomically claims it for
 /// `node_id`, transitioning it `pending` -> `crawling`. The select + update run
 /// inside a transaction with a row lock (`FOR UPDATE`) so two crawl nodes can
 /// never claim the same URL. Returns `None` when the queue is empty.
-pub fn claim_next_url(db: &mut MysqlConnection, node_id: &str) -> Option<Crawler_queue> {
+pub fn claim_next_url(db: &mut MysqlConnection, node_id: &str) -> Option<CrawlerQueue> {
     db.transaction::<_, diesel::result::Error, _>(|conn| {
-        let next: Option<Crawler_queue> = crawler_queue::table
+        let next: Option<CrawlerQueue> = crawler_queue::table
             .filter(crawler_queue::status.eq("pending"))
             .order(crawler_queue::created.asc())
             .for_update()
-            .first::<Crawler_queue>(conn)
+            .first::<CrawlerQueue>(conn)
             .optional()?;
 
         let Some(item) = next else {

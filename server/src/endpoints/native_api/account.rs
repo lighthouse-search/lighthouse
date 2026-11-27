@@ -6,7 +6,7 @@ use crate::responses::*;
 use crate::structs::*;
 use crate::tables::*;
 
-pub async fn account_me(auth: Request_authentication_output) -> Api_result {
+pub async fn account_me(auth: RequestAuthenticationOutput) -> ApiResult {
     let mut db = crate::DB_POOL.get()?;
 
     let account_result: Accounts = accounts::table
@@ -14,7 +14,7 @@ pub async fn account_me(auth: Request_authentication_output) -> Api_result {
     .select(accounts::all_columns)
     .first::<Accounts>(&mut db)?;
 
-    let accounts_me: Accounts_me = account_result.into();
+    let accounts_me: AccountsMe = account_result.into();
 
     ok(json!({
         "ok": true,
@@ -23,16 +23,16 @@ pub async fn account_me(auth: Request_authentication_output) -> Api_result {
 }
 
 // TODO: This isn't verifying administrator permissions; any signed-in account can list every account.
-pub async fn account_list(_auth: Request_authentication_output) -> Api_result {
+pub async fn account_list(_auth: RequestAuthenticationOutput) -> ApiResult {
     let mut db = crate::DB_POOL.get()?;
 
     let account_result: Vec<Accounts> = accounts::table
     .select(accounts::all_columns)
     .load::<Accounts>(&mut db)?;
 
-    let account_public_result: Vec<Accounts_admin> = account_result
+    let account_public_result: Vec<AccountsAdmin> = account_result
     .into_iter()
-    .map(Accounts_admin::from)
+    .map(AccountsAdmin::from)
     .collect();
 
     ok(json!({

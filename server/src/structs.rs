@@ -8,19 +8,19 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
-    pub database: Option<Config_database>,
-    pub smtp: Option<Config_smtp>,
-    pub access: Option<Config_access>
+    pub database: Option<ConfigDatabase>,
+    pub smtp: Option<ConfigSmtp>,
+    pub access: Option<ConfigAccess>
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Config_database {
-    pub mysql: Option<Config_database_mysql>,
-    pub s3: Option<Config_database_s3>
+pub struct ConfigDatabase {
+    pub mysql: Option<ConfigDatabaseMysql>,
+    pub s3: Option<ConfigDatabaseS3>
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Config_database_mysql {
+pub struct ConfigDatabaseMysql {
     pub hostname: Option<String>,
     pub port: Option<u16>,
     pub username: Option<String>,
@@ -29,7 +29,7 @@ pub struct Config_database_mysql {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Config_database_s3 {
+pub struct ConfigDatabaseS3 {
     pub access_key_id: Option<String>,
     pub secret_access_key_env: Option<String>,
     pub endpoint_url: Option<String>,
@@ -37,7 +37,7 @@ pub struct Config_database_s3 {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Config_smtp {
+pub struct ConfigSmtp {
     pub host: Option<String>,
     pub username: Option<String>,
     pub password_env: Option<String>,
@@ -49,7 +49,7 @@ pub struct Config_smtp {
 
 // [access] in the config, see globals/access.rs.
 #[derive(Clone, Debug, Deserialize)]
-pub struct Config_access {
+pub struct ConfigAccess {
     #[serde(default)]
     pub require_signin: bool,
     #[serde(default = "default_true")]
@@ -61,18 +61,18 @@ fn default_true() -> bool {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Crawler_index_body {
-    pub actions: Option<Vec<Crawler_index_body_action>>,
+pub struct CrawlerIndexBody {
+    pub actions: Option<Vec<CrawlerIndexBodyAction>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Crawler_index_body_action {
+pub struct CrawlerIndexBodyAction {
     pub url: Option<String>,
-    pub content: Option<Crawler_index_body_action_content>,
+    pub content: Option<CrawlerIndexBodyActionContent>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Crawler_index_body_action_content {
+pub struct CrawlerIndexBodyActionContent {
     pub title: Option<String>,
     pub text: Option<String>,
     pub urls: Option<Vec<String>>,
@@ -81,12 +81,12 @@ pub struct Crawler_index_body_action_content {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Admin_index_update_body {
-    pub actions: Option<Vec<Admin_index_update_action>>,
+pub struct AdminIndexUpdateBody {
+    pub actions: Option<Vec<AdminIndexUpdateAction>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Admin_index_update_action {
+pub struct AdminIndexUpdateAction {
     pub action: Option<String>,
     pub id: Option<String>,
     pub url: Option<Vec<String>>
@@ -99,7 +99,7 @@ pub struct Headers {
 
 // Who's making the request: the device whose signature verified, and its account. See globals/auth.rs.
 #[derive(Clone, Debug)]
-pub struct Request_authentication_output {
+pub struct RequestAuthenticationOutput {
     pub account_id: String,
     pub device_id: String
 }
@@ -132,7 +132,7 @@ fn split_pronouns(pronouns: Option<String>) -> Vec<String> {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct Accounts_admin {
+pub struct AccountsAdmin {
     pub id: String,
     pub name: Option<String>,
     pub username: Option<String>,
@@ -142,9 +142,9 @@ pub struct Accounts_admin {
     pub email: Option<String>
 }
 
-impl From<Accounts> for Accounts_admin {
+impl From<Accounts> for AccountsAdmin {
     fn from(account: Accounts) -> Self {
-        Accounts_admin {
+        AccountsAdmin {
             id: account.id,
             name: account.name,
             username: account.username,
@@ -157,7 +157,7 @@ impl From<Accounts> for Accounts_admin {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct Accounts_me {
+pub struct AccountsMe {
     pub id: String,
     pub name: Option<String>,
     pub username: Option<String>,
@@ -167,9 +167,9 @@ pub struct Accounts_me {
     pub email: Option<String>,
 }
 
-impl From<Accounts> for Accounts_me {
+impl From<Accounts> for AccountsMe {
     fn from(account: Accounts) -> Self {
-        Accounts_me {
+        AccountsMe {
             id: account.id,
             name: account.name,
             username: account.username,
@@ -183,7 +183,7 @@ impl From<Accounts> for Accounts_me {
 
 #[derive(Debug, Clone, Deserialize, Serialize, Queryable, Insertable, Selectable, QueryableByName)]
 #[diesel(table_name = crawler_queue)]
-pub struct Crawler_queue {
+pub struct CrawlerQueue {
     pub id: i64,
     pub url: Option<String>,
     pub referrer: Option<String>,

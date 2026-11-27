@@ -8,7 +8,7 @@ pub fn create_database_url(username: String, password: String, hostname: String,
 }
 
 pub fn get_default_database_url() -> String {
-    let sql: Config_database_mysql = CONFIG_VALUE.database.clone().expect("Missing CONFIG_VALUE.DATABASE").mysql.expect("Failed to parse CONFIG_VALUE.DATABASE.MYSQL");
+    let sql: ConfigDatabaseMysql = CONFIG_VALUE.database.clone().expect("Missing CONFIG_VALUE.DATABASE").mysql.expect("Failed to parse CONFIG_VALUE.DATABASE.MYSQL");
 
     let password_env = environment_variables::get(&sql.password_env.clone().expect("config.sql.password_env is missing.")).expect(&format!("The environment variable specified in config.sql.password_env ('{:?}') is missing.", sql.password_env.clone()));
 

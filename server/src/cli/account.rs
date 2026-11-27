@@ -30,13 +30,13 @@ pub struct ResetPasswordArgs {
 
 // A new password: generated (and printed by the caller), or typed twice without echoing.
 fn read_new_password(generate: bool) -> Result<String> {
-    if (generate) {
+    if generate {
         return Ok(generate_token());
     }
     let password = rpassword::prompt_password("New password: ").context("Couldn't read the password")?;
     password_validation(&password).map_err(|message| anyhow!(message))?;
     let confirm = rpassword::prompt_password("Confirm new password: ").context("Couldn't read the password")?;
-    if (password != confirm) {
+    if password != confirm {
         bail!("The passwords don't match.");
     }
     Ok(password)
@@ -50,11 +50,11 @@ pub fn create(args: CreateAccountArgs) -> Result<()> {
     let password = read_new_password(args.generate)?;
     let mut db = crate::DB_POOL.get().context("Couldn't connect to the database")?;
     let account = runtime()?.block_on(create_account(&mut db, &args.email, args.name, password.clone())).map_err(|e| match e {
-        New_account_error::Invalid(message) | New_account_error::Taken(message) | New_account_error::Failed(message) => anyhow!(message)
+        NewAccountError::Invalid(message) | NewAccountError::Taken(message) | NewAccountError::Failed(message) => anyhow!(message)
     })?;
 
     println!("Created {}, id {}", account.email.clone().unwrap_or_default(), account.id);
-    if (args.generate) {
+    if args.generate {
         println!("Password: {}", password);
     }
     Ok(())
@@ -83,7 +83,7 @@ pub fn reset_password(args: ResetPasswordArgs) -> Result<()> {
     }).context("Database error")?;
 
     println!("Password set. Signed out of {} device(s).", signed_out);
-    if (args.generate) {
+    if args.generate {
         println!("New password: {}", password);
     }
     Ok(())

@@ -74,7 +74,7 @@ fn config_path_arg() -> Option<String> {
         if let Some(path) = arg.strip_prefix("--config=") {
             return Some(path.to_string());
         }
-        if (arg == "--config") {
+        if arg == "--config" {
             return args.next();
         }
     }
@@ -154,21 +154,21 @@ impl<S: Send + Sync> FromRequestParts<S> for Headers {
     }
 }
 
-// Lets handlers take the authenticated device as a parameter. Use Option<Request_authentication_output> for endpoints
+// Lets handlers take the authenticated device as a parameter. Use Option<RequestAuthenticationOutput> for endpoints
 // where signing in is optional. The signature itself is verified once per request, by the authentication middleware
 // (globals/access.rs), which leaves the result in the request's extensions.
-impl<S: Send + Sync> FromRequestParts<S> for Request_authentication_output {
-    type Rejection = Api_error;
+impl<S: Send + Sync> FromRequestParts<S> for RequestAuthenticationOutput {
+    type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        parts.extensions.get::<Request_authentication_output>().cloned().ok_or(Api_error::unauthorized())
+        parts.extensions.get::<RequestAuthenticationOutput>().cloned().ok_or(ApiError::unauthorized())
     }
 }
 
-impl<S: Send + Sync> OptionalFromRequestParts<S> for Request_authentication_output {
+impl<S: Send + Sync> OptionalFromRequestParts<S> for RequestAuthenticationOutput {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Option<Self>, Self::Rejection> {
-        Ok(parts.extensions.get::<Request_authentication_output>().cloned())
+        Ok(parts.extensions.get::<RequestAuthenticationOutput>().cloned())
     }
 }

@@ -60,7 +60,7 @@ fn frontend_dir() -> PathBuf {
     if let Ok(dir) = env::var("LIGHTHOUSE_FRONTEND_DIR") {
         return PathBuf::from(dir);
     }
-    if (cfg!(debug_assertions)) {
+    if cfg!(debug_assertions) {
         return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/_static");
     }
     let mut dir = env::current_exe().expect("Failed to get the executable's path");
@@ -72,7 +72,7 @@ fn frontend_dir() -> PathBuf {
 // redirects /<route> there. Unknown paths get the export's 404 page (with a 404 status).
 fn frontend() -> ServeDir<SetStatus<ServeFile>> {
     let dir = frontend_dir();
-    if (!dir.join("404.html").exists()) {
+    if !dir.join("404.html").exists() {
         log::warn!("No frontend build at {} (run `npm run build` in frontend/, or set LIGHTHOUSE_FRONTEND_DIR)", dir.display());
     }
     ServeDir::new(&dir).not_found_service(ServeFile::new(dir.join("404.html")))

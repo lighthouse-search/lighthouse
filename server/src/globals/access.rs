@@ -37,28 +37,28 @@ fn open_path(path: &str) -> bool {
 }
 
 /// Middleware: verifies the request's HTTP Message Signature, if it has one, and leaves the result in the request's
-/// extensions for the Request_authentication_output extractor (main.rs). A signature that doesn't verify is a 401
+/// extensions for the RequestAuthenticationOutput extractor (main.rs). A signature that doesn't verify is a 401
 /// rather than being treated as signed out, so a client with revoked credentials finds out. With require_signin on,
 /// everything but the open paths needs a valid signature.
 pub async fn authentication(request: Request, next: Next) -> Response {
     // Preflights are left to CORS.
-    if (request.method() == Method::OPTIONS) {
+    if request.method() == Method::OPTIONS {
         return next.run(request).await;
     }
 
     let mut request = request;
-    if (request.headers().contains_key("signature-input")) {
+    if request.headers().contains_key("signature-input") {
         let (mut parts, body) = request.into_parts();
         let body = match axum::body::to_bytes(body, MAX_SIGNED_BODY_BYTES).await {
             Ok(body) => body,
-            Err(_) => return Api_error(StatusCode::PAYLOAD_TOO_LARGE, error_message("The request body is too large.")).into_response()
+            Err(_) => return ApiError(StatusCode::PAYLOAD_TOO_LARGE, error_message("The request body is too large.")).into_response()
         };
 
         let verified = match crate::DB_POOL.get() {
             Ok(mut db) => crate::globals::auth::verify_request(&mut db, &parts, &body),
             Err(e) => {
                 eprintln!("Database pool error: {:?}", e);
-                return Api_error::internal("Failed to get a database connection.").into_response();
+                return ApiError::internal("Failed to get a database connection.").into_response();
             }
         };
         match verified {
@@ -74,9 +74,9 @@ pub async fn authentication(request: Request, next: Next) -> Response {
         request = Request::from_parts(parts, Body::from(body));
     }
 
-    let signed_in = request.extensions().get::<crate::structs::Request_authentication_output>().is_some();
-    if (!signed_in && require_signin() && !open_path(request.uri().path())) {
-        return Api_error::unauthorized().into_response();
+    let signed_in = request.extensions().get::<crate::structs::RequestAuthenticationOutput>().is_some();
+    if !signed_in && require_signin() && !open_path(request.uri().path()) {
+        return ApiError::unauthorized().into_response();
     }
 
     next.run(request).await
@@ -92,7 +92,7 @@ mod tests {
     // Run with sign-in required: lighthouse_config=$'[access]\nrequire_signin = true' cargo test authentication
     #[tokio::test]
     async fn authentication_blocks_api_but_not_signing_in() {
-        if (std::env::var("lighthouse_config").is_err() || !require_signin()) {
+        if std::env::var("lighthouse_config").is_err() || !require_signin() {
             eprintln!("skipping: run with [access] require_signin = true");
             return;
         }

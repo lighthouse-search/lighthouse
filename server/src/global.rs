@@ -13,7 +13,7 @@ use crate::CONFIG_VALUE;
 
 pub async fn send_email(email: String, subject: String, message: String) -> Result<bool, Box<dyn Error>> {
     // Set limit on email characters, in-case someone wants to have a laugh. 500 is very generous.
-    if (email.len() > 500) {
+    if email.len() > 500 {
         return Err("The email provided is over 500 characters.".into());
     }
 
@@ -25,7 +25,7 @@ pub async fn send_email(email: String, subject: String, message: String) -> Resu
     let mut reply_to = format!("<{}>", smtp.from_header.expect("Missing from_header"));
     let to = format!("<{}>", email);
 
-    if (smtp.reply_to_address.is_none() == false) {
+    if smtp.reply_to_address.is_none() == false {
         reply_to = format!("<{}>", smtp.reply_to_address.expect("Missing reply_to_address"));
     }
 
