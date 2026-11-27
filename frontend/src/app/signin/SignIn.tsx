@@ -1,5 +1,6 @@
+"use client";
+
 import { useEffect, useState } from "react";
-import Head from "next/head";
 import Link from "next/link";
 import AuthForm, { AuthField } from "@/components/AuthForm";
 import { api } from "@/lib/api";
@@ -22,22 +23,17 @@ export default function SignIn() {
   }
 
   return (
-    <>
-      <Head>
-        <title>Sign in | Lighthouse</title>
-      </Head>
-      <AuthForm
-        title="Sign in"
-        submitLabel="Sign in"
-        onSubmit={submit}
-        footer={<>
-          <Link href="/forgot-password">Forgot password?</Link>
-          {allowSignup && <p>New here? <Link href={signupHref}>Create an account</Link></p>}
-        </>}
-      >
-        <AuthField label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <AuthField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </AuthForm>
-    </>
+    <AuthForm
+      title="Sign in"
+      submitLabel="Sign in"
+      onSubmit={submit}
+      footer={<>
+        <Link href="/forgot-password">Forgot password?</Link>
+        {allowSignup && <p>New here? <Link href={signupHref}>Create an account</Link></p>}
+      </>}
+    >
+      <AuthField label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <AuthField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+    </AuthForm>
   );
 }

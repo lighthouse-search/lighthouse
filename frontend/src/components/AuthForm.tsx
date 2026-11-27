@@ -1,3 +1,5 @@
+"use client";
+
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { errorMessage } from "@/lib/errors";

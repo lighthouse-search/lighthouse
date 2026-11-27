@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import { mock_enabled, mock_forced, set_mock_enabled } from "@/lib/mock";
 

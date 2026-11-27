@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import Dialog from "@/components/Dialog";
 import LabelledInput from "@/components/LabelledInput";

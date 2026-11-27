@@ -1,6 +1,6 @@
 # Lighthouse frontend
 
-The Lighthouse search frontend: Next.js (Pages Router), TypeScript, Tailwind.
+The Lighthouse search frontend: Next.js (App Router), TypeScript, Tailwind.
 
 ## Developing
 
@@ -26,12 +26,12 @@ to serve one from elsewhere. Everything must work as a static export: no
 
 ```
 src/
-  pages/         one file per route (+ the route's stylesheet, e.g. query.css)
-    _app.tsx       imports every stylesheet; mounts the developer settings dialog
-    search.tsx     home page
-    query.tsx      search results
-    settings.tsx   account, password, preferences
-    signin.tsx, signup.tsx, forgot-password.tsx, reset-password.tsx
+  app/           one folder per route: page.tsx (+ its client component and stylesheet)
+    layout.tsx     the root layout: imports every stylesheet; mounts the developer settings dialog
+    search/        home page
+    query/         search results
+    settings/      account, password, preferences
+    signin/, signup/, forgot-password/, reset-password/
   components/    PascalCase components, each next to its stylesheet
   lib/
     api.ts         `api()` — the API client (or the mock client)

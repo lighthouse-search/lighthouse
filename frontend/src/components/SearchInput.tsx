@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useRouter } from "next/router";
+"use client";
+
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 interface SearchInputProps {
   autoFocus?: boolean;
@@ -7,17 +9,27 @@ interface SearchInputProps {
   onSearch?: (query: string) => void;
 }
 
-/** The search box. Enter goes to /query?q=…, staying on the page (shallow) when already there. */
-export default function SearchInput({ autoFocus = false, className, onSearch }: SearchInputProps) {
+/** The search box. Enter goes to /query?q=…, staying on the page when already there. */
+export default function SearchInput(props: SearchInputProps) {
+  // Reading ?q= opts out of prerendering up to the nearest Suspense boundary; keep that boundary around just the box
+  // so the rest of the page still prerenders.
+  return (
+    <Suspense fallback={<input className={`search_bar_input ${props.className ?? ""}`} placeholder="Search" />}>
+      <SearchBox {...props} />
+    </Suspense>
+  );
+}
+
+function SearchBox({ autoFocus = false, className, onSearch }: SearchInputProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
 
   // Follows ?q= so the box shows what's being searched, including after back/forward.
   useEffect(() => {
-    const current = new URLSearchParams(window.location.search).get("q");
-    setQuery(current ?? "");
-  }, [router.asPath]);
+    setQuery(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
   useEffect(() => {
     if (autoFocus) {
@@ -29,7 +41,7 @@ export default function SearchInput({ autoFocus = false, className, onSearch }: 
     if (e.key !== "Enter") { return; }
     e.preventDefault();
 
-    router.push({ pathname: "/query", query: { q: query } }, undefined, { shallow: router.pathname === "/query" });
+    router.push(`/query/?${new URLSearchParams({ q: query })}`);
     onSearch?.(query);
   }
 

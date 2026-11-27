@@ -1,6 +1,8 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/router";
+import { usePathname } from "next/navigation";
 import type { Account } from "@oracularhades/lighthouse";
 import Logo from "@/components/Logo";
 import ProfilePic from "@/components/ProfilePic";
@@ -10,7 +12,7 @@ import { clearCredentials, isSignedIn, signInHref } from "@/lib/session";
 
 /** The bar across the top of every page: the logo, and the account (or a sign-in link). */
 export default function Topbar({ className }: { className?: string }) {
-  const router = useRouter();
+  const pathname = usePathname();
   // Resolved in an effect: credentials live in localStorage, and reading it while rendering breaks hydration.
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
@@ -36,7 +38,7 @@ export default function Topbar({ className }: { className?: string }) {
   return (
     <div className={`topbar ${className ?? ""}`}>
       <div className="left">
-        {!router.pathname.startsWith("/search") && <Logo />}
+        {!pathname.startsWith("/search") && <Logo />}
       </div>
 
       <div className="right">

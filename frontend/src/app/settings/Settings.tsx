@@ -1,7 +1,8 @@
+"use client";
+
 import { useEffect, useState, type FormEvent } from "react";
-import Head from "next/head";
 import Link from "next/link";
-import { useRouter } from "next/router";
+import { useRouter } from "next/navigation";
 import type { Account } from "@oracularhades/lighthouse";
 import AppShell from "@/components/AppShell";
 import LabelledInput from "@/components/LabelledInput";
@@ -77,9 +78,6 @@ export default function Settings() {
   if (account == null) {
     return (
       <AppShell className="query_search_container">
-        <Head>
-          <title>Settings</title>
-        </Head>
         <div className="flex max-w-[600px] flex-col gap-2">
           {error ? <p className="text-sm text-red-600">{error}</p> : <Loading />}
           {/* Keep developer settings reachable even when the API is
@@ -92,9 +90,6 @@ export default function Settings() {
 
   return (
     <AppShell className="padding_16">
-      <Head>
-        <title>Settings</title>
-      </Head>
       <div className="flex max-w-[600px] flex-col gap-2">
         <div className="row column_gap_10">
           <ProfilePic account={account} style={{ width: 60, height: 60 }} />

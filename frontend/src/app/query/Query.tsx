@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
-import Head from "next/head";
+"use client";
+
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/router";
+import { useSearchParams } from "next/navigation";
 import type { SearchResult as Result } from "@oracularhades/lighthouse";
 import AppShell from "@/components/AppShell";
 import IconButton from "@/components/IconButton";
@@ -50,14 +51,21 @@ type View =
 
 /** Search results for ?q=. */
 export default function Query() {
-  const router = useRouter();
-  const query = typeof router.query.q === "string" ? router.query.q : "";
+  // ?q= is only known in the browser (this is a static export), so the results render client-side; the
+  // fallback keeps the page shell in the prerendered HTML.
+  return (
+    <Suspense fallback={<QueryLayout><Loading /></QueryLayout>}>
+      <QueryResults />
+    </Suspense>
+  );
+}
+
+function QueryResults() {
+  const query = useSearchParams().get("q") ?? "";
   const [view, setView] = useState<View>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!router.isReady) { return; }
-
     let current = true;
     setView({ state: "loading" });
     api().query.list(query)
@@ -66,7 +74,11 @@ export default function Query() {
 
     // A newer search (or leaving the page) supersedes this one.
     return () => { current = false; };
-  }, [router.isReady, query, attempt]);
+  }, [query, attempt]);
+
+  useEffect(() => {
+    document.title = query ? `"${query}" | Lighthouse` : "Lighthouse";
+  }, [query]);
 
   let content: ReactNode;
   if (view.state === "loading") {
@@ -101,9 +113,6 @@ export default function Query() {
 
   return (
     <QueryLayout>
-      <Head>
-        <title>{query ? `"${query}" | Lighthouse` : "Lighthouse"}</title>
-      </Head>
       {content}
     </QueryLayout>
   );

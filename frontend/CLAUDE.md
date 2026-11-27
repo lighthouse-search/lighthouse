@@ -1,15 +1,23 @@
 # CLAUDE.md — Lighthouse frontend
 
-See README.md for the layout. TypeScript (strict), Pages Router.
+See README.md for the layout. TypeScript (strict), App Router (`src/app/`), exported statically.
 
 ## Conventions
 
 - Components are PascalCase `.tsx` files in `src/components/`, flat, each next
-  to its stylesheet if it has one. Pages live in `src/pages/`; logic that isn't
-  a component goes in `src/lib/`.
-- The Pages Router only allows global CSS to be imported from `_app.tsx`, so
-  every `.css` file is imported there (in cascade order), not from the
-  component that uses it.
+  to its stylesheet if it has one. Routes live in `src/app/<route>/page.tsx`;
+  logic that isn't a component goes in `src/lib/`.
+- `page.tsx` is a server component that exports the route's `metadata` (its
+  title). If the page needs state, effects or event handlers, that goes in a
+  `"use client"` component beside it (e.g. `app/signin/SignIn.tsx`), which
+  `page.tsx` renders. Components that use hooks or handlers start with
+  `"use client"`.
+- It's a static export (no Node in production), so query strings are only
+  known in the browser: anything that calls `useSearchParams()` must be inside
+  a `<Suspense>` boundary or `next build` fails (see `SearchInput`, `Query`).
+  Routing hooks come from `next/navigation`, not `next/router`.
+- Every `.css` file is global and imported from `src/app/layout.tsx`, in
+  cascade order, not from the component that uses it.
 
 ### Legacy patterns you'll see (don't propagate these in new code)
 - Per-component plain `.css` files.
