@@ -155,6 +155,7 @@ async fn crawl(config: &AgentConfig, job: &Job) -> Result<()> {
     });
 
     let name = format!("lighthouse-crawl-{}-{}", config.crawler_id, job.id);
+    let (container_host, local_server) = container_host(&config.host);
     println!("[job {}] crawling {} in {name}", job.id, job.url);
 
     let mut child = Command::new("docker")
@@ -168,7 +169,8 @@ async fn crawl(config: &AgentConfig, job: &Job) -> Result<()> {
         .args(["--tmpfs", "/home/crawler:size=256m,mode=0700,uid=10001,gid=10001"])
         .args(["--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=3"])
         .args(["-e", "EXTENSION_DIR=/tmp/extension", "-e", "TMPDIR=/tmp"])
-        .args(["-e", &format!("lighthouse_host={}", config.host.as_str().trim_end_matches('/'))])
+        .args(if local_server { vec!["--add-host", "host.docker.internal:host-gateway"] } else { vec![] })
+        .args(["-e", &format!("lighthouse_host={}", container_host.as_str().trim_end_matches('/'))])
         .args(["-e", &format!("LIGHTHOUSE_CRAWL_URL={}", job.url)])
         // Passed through docker's own environment rather than its arguments, so the token isn't in `ps`.
         .args(["-e", "LIGHTHOUSE_CRAWL_TOKEN"])
@@ -216,6 +218,18 @@ async fn crawl(config: &AgentConfig, job: &Job) -> Result<()> {
     }
 }
 
+// The server URL as a container sees it. Inside a container, localhost is the container itself, so a server on this
+// machine's localhost (local development) is reached through host.docker.internal instead. Returns whether it did
+// that, in which case the container needs host.docker.internal mapped (Docker Desktop has it already; Linux doesn't).
+fn container_host(host: &Url) -> (Url, bool) {
+    let local = matches!(host.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let mut url = host.clone();
+    if local && url.set_host(Some("host.docker.internal")).is_err() {
+        return (host.clone(), false);
+    }
+    (url, local)
+}
+
 // Force-removes this crawler's containers, e.g. left running by a previous agent that crashed.
 async fn remove_containers(crawler_id: &str) {
     let filter = format!("label={CONTAINER_LABEL}={crawler_id}");
@@ -243,5 +257,20 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     {
         let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn localhost_servers_are_reached_through_the_docker_host() {
+        let (url, local) = container_host(&Url::parse("http://localhost:4459/").unwrap());
+        assert_eq!((url.as_str(), local), ("http://host.docker.internal:4459/", true));
+        let (url, local) = container_host(&Url::parse("http://127.0.0.1:4459/").unwrap());
+        assert_eq!((url.as_str(), local), ("http://host.docker.internal:4459/", true));
+        let (url, local) = container_host(&Url::parse("https://lighthouse.example.com/").unwrap());
+        assert_eq!((url.as_str(), local), ("https://lighthouse.example.com/", false));
     }
 }

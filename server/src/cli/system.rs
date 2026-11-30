@@ -70,7 +70,7 @@ pub fn require_root() -> Result<()> {
 fn install_docker_for_platform() -> Result<()> {
     bail!(
         "Docker isn't installed or the daemon isn't running.\n\
-         Install Docker Desktop, start it, then re-run `lighthouse crawler setup`:\n  \
+         Install Docker Desktop, start it, then re-run `lighthouse crawler install`:\n  \
          https://docs.docker.com/get-docker/"
     )
 }

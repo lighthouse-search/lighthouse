@@ -12,6 +12,7 @@
 use clap::{Parser, Subcommand};
 
 pub mod account;
+pub mod crawl;
 pub mod crawler;
 mod crawler_agent;
 mod crawler_network;
@@ -36,6 +37,8 @@ pub struct Cli {
 pub enum Command {
     /// Run the Lighthouse API server (the default when no subcommand is given).
     Serve,
+    /// Add URLs to the crawl queue.
+    Crawl(crawl::CrawlArgs),
     /// Crawler keys, and setting up and running crawler VPSs.
     Crawler(crawler::CrawlerArgs),
     /// Create an account (works with signups closed: [access] allow_signup = false).

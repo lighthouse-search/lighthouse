@@ -6,8 +6,7 @@
 #   lighthouse_config        TOML config (see example/lighthouse-dev-config.toml)
 #   LIGHTHOUSE_ADDRESS       listen address, default 0.0.0.0:80
 #   LIGHTHOUSE_FRONTEND_URL  this instance's public URL, for links in password reset emails
-#   search_backend, search_host, search_username, search_password (see docs/setup.md)
-# plus whichever environment variables the config's *_env keys name (e.g. the database password).
+# plus whichever environment variables the config's *_env keys name (e.g. the database and search passwords).
 
 # The server binary comes from one of two stages, picked with --build-arg SERVER_BINARY:
 #   source    (default) compile it here, for local builds.
@@ -21,7 +20,7 @@ ARG SERVER_BINARY=source
 FROM rust:bookworm AS server-source
 RUN apt-get update && apt-get install -y --no-install-recommends default-libmysqlclient-dev pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
-COPY server/Cargo.toml server/Cargo.lock ./
+COPY server/Cargo.toml server/Cargo.lock server/build.rs ./
 COPY server/assets ./assets
 COPY server/src ./src
 RUN cargo build --release --locked && cp target/release/lighthouse /lighthouse

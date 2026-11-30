@@ -56,7 +56,13 @@ type Pool = r2d2::Pool<ConnectionManager<MysqlConnection>>;
 
 // Create a Lazy static variable for the connection pool
 static DB_POOL: Lazy<Pool> = Lazy::new(|| {
-    let manager = ConnectionManager::<MysqlConnection>::new(crate::database::get_default_database_url());
+    let url = crate::database::get_default_database_url();
+    // r2d2 retries failing connections quietly (its errors only reach env_logger, which the CLI doesn't start) until
+    // its 30s timeout, then just says "Failed to create pool". Connecting once first fails fast, with MySQL's reason.
+    if let Err(e) = <MysqlConnection as diesel::Connection>::establish(&url) {
+        panic!("Couldn't connect to the database: {}", e);
+    }
+    let manager = ConnectionManager::<MysqlConnection>::new(url);
     r2d2::Pool::builder()
         .build(manager)
         .expect("Failed to create pool.")
@@ -117,6 +123,7 @@ fn main() {
             serve();
             Ok(())
         },
+        Some(Command::Crawl(args)) => cli::crawl::crawl(args),
         Some(Command::Crawler(args)) => cli::crawler::run(args, cli.config.as_deref()),
         Some(Command::CreateAccount(args)) => cli::account::create(args),
         Some(Command::ResetPassword(args)) => cli::account::reset_password(args),

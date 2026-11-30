@@ -24,7 +24,7 @@ Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
 ## Languages/Frameworks
 - [Rust](https://www.rust-lang.org/)
 - [Typescript](https://www.typescriptlang.org/)/Javascript/[Node.js](https://nodejs.org/)
-- [Elasticsearch](https://www.elastic.co/elasticsearch) or [OpenSearch](https://opensearch.org/) (either can be used as the search backend; selected via the `search_backend` env var)
+- [Elasticsearch](https://www.elastic.co/elasticsearch) or [OpenSearch](https://opensearch.org/) (either can be used as the search backend; selected by an `[elasticsearch]` or `[opensearch]` section in the config)
 - [Next.js](https://nextjs.org/)
 - [RFC 9421 HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421) (ed25519) for authenticating requests, as in [Guard](https://github.com/oracularhades/guard)
 - [Mariadb](https://mariadb.com/)

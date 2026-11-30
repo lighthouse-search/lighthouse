@@ -1,7 +1,7 @@
-// Filled in per crawl by firefox-agent/index.py: the Lighthouse server, and the crawl token that lets this page's
-// site (and only it) be indexed. The local values are for development.
-const LIGHTHOUSE_HOST = "__LIGHTHOUSE_HOST__";
-const LIGHTHOUSE_CRAWL_TOKEN = "__LIGHTHOUSE_CRAWL_TOKEN__";
+// Extracts the page and leaves the result on the page, in the data-lighthouse-crawl attribute of <html>, where
+// firefox-agent/index.py reads it (through WebDriver) and sends it to the Lighthouse server itself. The browser never
+// talks to the server: an https page can't reach an http server (mixed content), and the crawl token stays out of
+// the browser.
 
 async function get_page_urls(text) {
     const url_regex = /(?:(?:https?):\/\/)[\w/\-?=%.]+\.[\w/\-?=%.]+/g;
@@ -82,39 +82,32 @@ async function get_linktags() {
     }
 }
 
-window.onload = function() {
+function crawl() {
     // setTimeout(() => { console.log("HTML", document.documentElement.outerHTML); }, 5000);
     // setTimeout(() => { console.log("HTML", document.body.innerText); }, 5000);
     setTimeout(async () => {
         // console.log("test ", document.querySelectorAll('main'));
 
         const urls = await get_page_urls(document.body.textContent);
-        const response = await fetch(LIGHTHOUSE_HOST + "/api/native-v1/crawler/index", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": "Crawler " + LIGHTHOUSE_CRAWL_TOKEN
-            },
-            body: JSON.stringify({
-                actions: [
-                    {
-                        url: window.location.href,
-                        content: {
-                            title: document.title,
-                            text: document.body.outerText,
-                            // html: document.documentElement.outerHTML
-                            urls: urls,
-                            metatag: await get_metatags(),
-                            linktag: await get_linktags()
-                        }
-                    }
-                ]
-            })
-        });
-
-        // console.log("RESPONSE", response.status);
-        // console.log("URLS", urls);
-
-        this.document.location.href = "about:blank";
+        const result = {
+            url: window.location.href,
+            content: {
+                title: document.title,
+                text: document.body.outerText,
+                // html: document.documentElement.outerHTML
+                urls: urls,
+                metatag: await get_metatags(),
+                linktag: await get_linktags()
+            }
+        };
+        document.documentElement.setAttribute("data-lighthouse-crawl", JSON.stringify(result));
     }, 5000);
-};
+}
+
+// Content scripts are injected at document_idle, which can be after the page's load event has already fired (small
+// pages usually are), so don't only wait for it.
+if (document.readyState === "complete") {
+    crawl();
+} else {
+    window.addEventListener("load", crawl, { once: true });
+}

@@ -11,6 +11,13 @@ secret_access_key_env = "s3_secret_access_key"
 endpoint_url = "https://xxxx.r2.cloudflarestorage.com"
 region = "auto"
 
+# The search backend: either [elasticsearch] or [opensearch] (not both). Both take the same keys.
+[elasticsearch]
+host = "https://127.0.0.1:9200"
+username = "elastic"
+password_env = "search_password"   # the environment variable holding the password
+# ca_cert_path = "/path/to/ca.pem" # optional: validate the certificate against a private CA instead of the system's
+
 # Optional: used to email password reset links. Without it, the server prints reset links to its log instead.
 [smtp]
 host="smtp.sendgrid.net"
@@ -25,3 +32,8 @@ password_env="smtp_password"
 [access]
 require_signin = false   # true: searching only for signed-in accounts
 allow_signup = true      # false: no signups from the site (make accounts with: lighthouse create-account <email>)
+
+# What the crawlers may crawl. A domain covers its subdomains too. Without allowed_domains, any site can be crawled.
+# Queue URLs with: lighthouse crawl <url>
+[crawl]
+allowed_domains = ["example.com", "en.wikipedia.org"]

@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS crawler_queue (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     url TEXT NULL,
     referrer TEXT NULL,
-    -- considering, pending, crawling, failed
+    -- considering, pending, crawling, crawled, blocked (outside [crawl] allowed_domains), failed
     status VARCHAR(32) NULL,
     crawling_node TEXT NULL,
     crawling_since BIGINT NULL,

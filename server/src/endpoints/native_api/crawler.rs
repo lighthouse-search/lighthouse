@@ -10,7 +10,7 @@ use crate::global::{ get_timestamp, is_null_or_whitespace };
 use crate::responses::*;
 use crate::structs::*;
 use crate::ES;
-use crate::globals::crawl_token;
+use crate::globals::{crawl_queue, crawl_token};
 
 use opensearch::{BulkOperation, BulkParts};
 use url::Url;
@@ -37,6 +37,9 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
         if crawl_token::site_of(url).as_deref() != Some(claims.site.as_str()) {
             return Err(ApiError::forbidden(&format!("This crawl token can only index pages on {}.", claims.site)));
         }
+        if !crawl_queue::crawl_allowed(url) {
+            return Err(ApiError::forbidden(&format!("{} isn't in [crawl] allowed_domains.", claims.site)));
+        }
     };
 
     let mut ops: Vec<BulkOperation<Value>> = Vec::with_capacity(actions.len());
@@ -55,7 +58,8 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
         let parsed_url = Url::parse(&url).expect("Failed to parse URL");
 
         for (_, link) in content.urls.clone().unwrap_or(Vec::new()).iter().enumerate() {
-            if url_queue.iter().position(|x| &x.url == link).is_some()  {
+            // Only links to sites [crawl] allowed_domains allows are queued.
+            if !crawl_queue::crawl_allowed(link) || url_queue.iter().position(|x| &x.url == link).is_some()  {
                 continue;
             }
             url_queue.push(UrlQueue {

@@ -37,8 +37,10 @@ The `crawler` commands that run on a crawler VPS don't use the server config. Th
 | `serve` | server | Runs the API server (the default). |
 | `create-account <email>` | server | Creates an account. |
 | `reset-password <email>` | server | Sets a new password and signs the account out everywhere. |
+| `crawl <url>...` | server | Adds URLs to the crawl queue. |
 | `crawler keygen <id>` | server | Generates a crawler's keypair and adds its public key to the config. |
-| `crawler setup` | crawler VPS | Installs Docker, stores the crawler key, and starts the agent service. |
+| `crawler install` | crawler VPS | Installs Docker, pulls the crawl image, and installs the agent service. |
+| `crawler setup` | crawler VPS | Stores the server URL, crawler id and key, and starts the agent. |
 | `crawler run` | crawler VPS | Runs the crawler agent in the foreground. |
 | `crawler start` / `stop` / `status` / `logs` | crawler VPS | Manages the agent's systemd service. |
 
@@ -70,6 +72,14 @@ Sets a new password, prompted for or generated with `--generate`. It also signs 
 
 Make target: `make reset-password EMAIL=someone@example.com CONFIG=...`
 
+### `crawl <url>...`
+
+```
+lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse [more urls...]
+```
+
+Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, and on a site in `[crawl] allowed_domains` if the config has one. It checks every URL before queuing any.
+
 ## Crawler commands
 
 Each crawler is a VPS. A Rust agent on the VPS claims URLs from the server's queue and starts a fresh, locked-down Docker container for each one. The container gets a short-lived crawl token signed by the VPS's private key, and that token only allows indexing pages on the URL's own site. See "How crawling works" in [docs/setup.md](../../../docs/setup.md).
@@ -94,6 +104,29 @@ lighthouse config=lighthouse.toml crawler keygen vps-1 [--out vps-1.key]
 
 Restart the server to pick up the new crawler. Copy the key file to the VPS, then delete it from the server. To revoke a crawler, remove its `[[crawler]]` entry and restart the server.
 
+A new crawler VPS takes two commands, in either order. Whichever runs second starts the agent:
+
+```
+sudo lighthouse crawler install
+sudo lighthouse crawler setup --host https://lighthouse.example.com --id vps-1 --key-file vps-1.key
+```
+
+### `crawler install` (on the crawler VPS)
+
+```
+sudo lighthouse crawler install
+```
+
+Sets up the host:
+
+1. Installs Docker Engine and the Compose plugin on Debian/Ubuntu. On other systems, install Docker yourself first.
+2. Re-runs itself under `sudo` if it isn't already root.
+3. Takes down the old Docker Compose crawler, if an earlier version installed one.
+4. Pulls the crawler image (`CRAWLER_IMAGE` from `.env`, or the default).
+5. Installs and enables the `lighthouse-crawler` systemd service, then starts it if `setup` has already been run.
+
+It's safe to run again, for example to pick up a new `lighthouse` binary in the service. The service is Linux-only. On other systems `install` stops after pulling the image, and you start the agent with `crawler run`.
+
 ### `crawler setup` (on the crawler VPS)
 
 ```
@@ -102,23 +135,20 @@ sudo lighthouse crawler setup --host https://lighthouse.example.com --id vps-1 -
 
 | Flag | Env | Default |
 | --- | --- | --- |
-| `--host` | `LIGHTHOUSE_HOST` | required (prompted for if interactive) |
+| `--host` | `LIGHTHOUSE_HOST` | required (prompted for if interactive); `https://` if no scheme is given |
 | `--id` | `CRAWLER_ID` | required (prompted for if interactive) |
 | `--key-file` | `LIGHTHOUSE_CRAWLER_KEY` (the key itself) | the key already installed, otherwise a hidden prompt |
 | `--concurrency` | `CRAWLER_CONCURRENCY` | 3 |
 | `--interval` | `CRAWLER_INTERVAL` | 15 seconds |
 | `--image` | `CRAWLER_IMAGE` | `ghcr.io/lighthouse-search/lighthouse-crawler:latest` |
 
-Setup does the following:
+Configures the crawler. It doesn't need Docker:
 
-1. Installs Docker Engine and the Compose plugin on Debian/Ubuntu. On other systems, install Docker yourself first.
-2. Re-runs itself under `sudo` if it isn't already root.
-3. Writes the settings to `.env` and the key to `crawler.key` in the crawler directory, then prints the public key so you can check it matches the server's config.
-4. Takes down the old Docker Compose crawler, if an earlier version installed one.
-5. Pulls the crawler image.
-6. Installs and starts the `lighthouse-crawler` systemd service.
+1. Re-runs itself under `sudo` if it isn't already root (the crawler directory is under `/etc`).
+2. Writes the settings to `.env` and the key to `crawler.key` in the crawler directory, then prints the public key so you can check it matches the server's config.
+3. If `install` has been run, pulls the image given with `--image` (if any) and restarts the agent service. Otherwise it tells you to run `install`.
 
-It's safe to run again; settings you don't pass are kept. The service is Linux-only. On other systems setup stops after configuring, and you start the agent with `crawler run`.
+It's safe to run again. `--host` and `--id` are needed every time (values already in `.env` aren't reused); the other settings, and the installed key, are kept if you don't pass them. On non-Linux systems, start the agent with `crawler run` afterwards.
 
 ### `crawler run`
 
@@ -160,7 +190,7 @@ The crawler directory is `/etc/lighthouse/crawler` when running as root on Linux
 | --- | --- |
 | [mod.rs](mod.rs) | The clap command definitions. |
 | [account.rs](account.rs) | `create-account` and `reset-password`. |
-| [crawler.rs](crawler.rs) | `crawler keygen`, `setup`, and the service commands. |
+| [crawler.rs](crawler.rs) | `crawler keygen`, `install`, `setup`, and the service commands. |
 | [crawler_agent.rs](crawler_agent.rs) | `crawler run`: claiming jobs, minting tokens, running containers. |
 | [crawler_network.rs](crawler_network.rs) | The isolated container network and its firewall rules. |
 | [system.rs](system.rs) | Running commands, installing Docker, getting root. |

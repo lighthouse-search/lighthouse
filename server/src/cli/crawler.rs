@@ -5,12 +5,12 @@
 //! public key to the config as a [[crawler]], and writes the private key to a
 //! file to copy onto the VPS.
 //!
-//! On the crawler VPS: `setup` installs Docker (Debian/Ubuntu), stores the
-//! server URL, crawler id and private key, pulls the crawl image and installs
-//! the agent (`run`, see crawler_agent.rs) as a systemd service. Self-contained:
-//! it needs nothing but the binary. Cross-platform apart from Docker
-//! installation and the service, which are Linux-only (elsewhere, run
-//! `lighthouse crawler run` yourself).
+//! On the crawler VPS: `install` installs Docker (Debian/Ubuntu), pulls the
+//! crawl image and installs the agent (`run`, see crawler_agent.rs) as a
+//! systemd service; `setup` stores the server URL, crawler id and private key.
+//! Whichever runs second starts the agent. Self-contained: it needs nothing but
+//! the binary. Cross-platform apart from Docker installation and the service,
+//! which are Linux-only (elsewhere, run `lighthouse crawler run` yourself).
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -42,7 +42,9 @@ pub struct CrawlerArgs {
 pub enum CrawlerAction {
     /// (On the Lighthouse server) Generate a crawler's keypair and add its public key to the config.
     Keygen(KeygenArgs),
-    /// (On the crawler VPS) Install Docker, store the crawler key, and start the agent as a service.
+    /// (On the crawler VPS) Install Docker, pull the crawl image, and install the agent as a service.
+    Install,
+    /// (On the crawler VPS) Store the server URL, crawler id and private key, and start the agent.
     Setup(SetupArgs),
     /// Run the crawler agent in the foreground (what the service runs).
     Run,
@@ -90,6 +92,7 @@ pub struct SetupArgs {
 pub fn run(args: CrawlerArgs, config_path: Option<&str>) -> Result<()> {
     match args.action {
         CrawlerAction::Keygen(a) => keygen(a, config_path),
+        CrawlerAction::Install => install(),
         CrawlerAction::Setup(a) => setup(a),
         CrawlerAction::Run => crawler_agent::run(agent_config(&state_dir())?),
         CrawlerAction::Start => service(&["restart", SERVICE]),
@@ -143,7 +146,8 @@ fn keygen(args: KeygenArgs, config_path: Option<&str>) -> Result<()> {
 
     println!(
         "\nOn the crawler VPS, with {file} copied over:\n\n  \
-         lighthouse crawler setup --host <lighthouse url> --id {id} --key-file {file}\n\n\
+         sudo lighthouse crawler install\n  \
+         sudo lighthouse crawler setup --host <lighthouse url> --id {id} --key-file {file}\n\n\
          Then delete {file} here. To revoke the crawler, remove its [[crawler]] from the config.",
         id = args.id,
         file = out.display()
@@ -151,28 +155,51 @@ fn keygen(args: KeygenArgs, config_path: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-// --- setup (crawler VPS side) -----------------------------------------------
+// --- install (crawler VPS side) ---------------------------------------------
 
-fn setup(args: SetupArgs) -> Result<()> {
+fn install() -> Result<()> {
     // 1. Docker (may re-exec under sudo on Linux if a install is needed), and root for the service.
     system::ensure_docker()?;
     system::require_root()?;
 
-    // 2. The state dir and its config.
+    // 2. The state dir, and the old compose crawler out of the way.
     let dir = ensure_state_dir()?;
-    let env_path = dir.join(".env");
     retire_compose_project(&dir);
 
-    // 3. Resolve each setting: flag/env > existing .env > interactive prompt.
-    let host = resolve(args.host, &env_path, "LIGHTHOUSE_HOST", "Lighthouse server URL (e.g. https://lighthouse.example.com): ")?
-        .context("LIGHTHOUSE_HOST is required — pass --host, set the env var, or put it in .env")?;
-    let host = host.trim().trim_end_matches('/').to_string();
-    parse_host(&host)?;
-    let id = resolve(args.id, &env_path, "CRAWLER_ID", "Crawler id (from `lighthouse crawler keygen`): ")?
-        .context("CRAWLER_ID is required — pass --id, set the env var, or put it in .env")?;
+    // 3. The crawl image (CRAWLER_IMAGE from .env, if `setup --image` set one), and the agent service.
+    let image = read_env_value(&dir.join(".env"), "CRAWLER_IMAGE").filter(|i| !i.is_empty()).unwrap_or(DEFAULT_IMAGE.to_string());
+    println!("==> Pulling crawler image {image}...");
+    system::run("docker", &["pull", &image])?;
+    install_service(&dir)?;
+
+    if agent_config(&dir).is_err() {
+        println!(
+            "\n==> Installed. Now configure the crawler, which starts it:\n\n  \
+             lighthouse crawler setup --host <lighthouse url> --id <id> --key-file <id>.key\n"
+        );
+        return Ok(());
+    }
+    start_agent(&dir)
+}
+
+// --- setup (crawler VPS side) -----------------------------------------------
+
+fn setup(args: SetupArgs) -> Result<()> {
+    // Root for /etc/lighthouse/crawler on Linux.
+    system::require_root()?;
+    let dir = ensure_state_dir()?;
+    let env_path = dir.join(".env");
+
+    // 1. The server and crawler id: flag/env, otherwise an interactive prompt. What's already in .env isn't used, so
+    //    a stale value from an earlier setup can't sneak in.
+    let host = resolve(args.host, "Lighthouse server URL (e.g. https://lighthouse.example.com): ")?
+        .context("The Lighthouse server URL is required — pass --host or set LIGHTHOUSE_HOST")?;
+    let host = parse_host(&host)?.as_str().trim_end_matches('/').to_string();
+    let id = resolve(args.id, "Crawler id (from `lighthouse crawler keygen`): ")?
+        .context("The crawler id is required — pass --id or set CRAWLER_ID")?;
     crawl_token::crawler_id_validation(&id).map_err(|message| anyhow!(message))?;
 
-    // 4. The private key: --key-file > LIGHTHOUSE_CRAWLER_KEY > the one already installed > hidden prompt.
+    // 2. The private key: --key-file > LIGHTHOUSE_CRAWLER_KEY > the one already installed > hidden prompt.
     let key_path = dir.join("crawler.key");
     let key = match (args.key_file, std::env::var("LIGHTHOUSE_CRAWLER_KEY").ok()) {
         (Some(file), _) => Some(std::fs::read_to_string(&file).with_context(|| format!("Couldn't read {}", file.display()))?),
@@ -187,7 +214,7 @@ fn setup(args: SetupArgs) -> Result<()> {
     }
     let key = read_key(&key_path)?;
 
-    // 5. Write resolved config back into .env.
+    // 3. Write resolved config back into .env.
     write_env_value(&env_path, "LIGHTHOUSE_HOST", &host)?;
     write_env_value(&env_path, "CRAWLER_ID", &id)?;
     if let Some(c) = args.concurrency {
@@ -196,18 +223,35 @@ fn setup(args: SetupArgs) -> Result<()> {
     if let Some(i) = args.interval {
         write_env_value(&env_path, "CRAWLER_INTERVAL", &i.to_string())?;
     }
-    if let Some(image) = args.image {
-        write_env_value(&env_path, "CRAWLER_IMAGE", &image)?;
+    if let Some(image) = &args.image {
+        write_env_value(&env_path, "CRAWLER_IMAGE", image)?;
     }
     println!("==> Configured crawler \"{id}\" for {host}");
     println!("    Its public key is {} — it must match the [[crawler]] in the server's config.", crawl_token::public_key_base64(&key));
 
-    // 6. Pull the crawl image and start the agent.
-    let image = read_env_value(&env_path, "CRAWLER_IMAGE").filter(|i| !i.is_empty()).unwrap_or(DEFAULT_IMAGE.to_string());
-    println!("==> Pulling crawler image {image}...");
-    system::run("docker", &["pull", &image])?;
-    install_service(&dir)?;
+    // 4. Start the agent, if `install` has been run.
+    if !cfg!(target_os = "linux") {
+        println!("\n==> Configured. The agent service is Linux-only, so start it with `lighthouse crawler run`.\n");
+        return Ok(());
+    }
+    if !system::docker_ready() || !service_installed() {
+        println!(
+            "\n==> Configured. Now install Docker and the agent service, which starts it:\n\n  \
+             lighthouse crawler install\n"
+        );
+        return Ok(());
+    }
+    if let Some(image) = &args.image {
+        println!("==> Pulling crawler image {image}...");
+        system::run("docker", &["pull", image])?;
+    }
+    start_agent(&dir)
+}
 
+// (Re)starts the agent service once it's both installed and configured.
+fn start_agent(dir: &Path) -> Result<()> {
+    println!("==> Starting the crawler agent ({SERVICE}.service)...");
+    service(&["restart", SERVICE])?;
     let shown = dir.display();
     println!(
         "\n==> Done. The crawler agent is running.\n\n  \
@@ -219,10 +263,8 @@ fn setup(args: SetupArgs) -> Result<()> {
     Ok(())
 }
 
-fn resolve(flag: Option<String>, env_path: &Path, key: &str, question: &str) -> Result<Option<String>> {
-    let mut value = flag
-        .or_else(|| read_env_value(env_path, key))
-        .filter(|v| !v.trim().is_empty());
+fn resolve(flag: Option<String>, question: &str) -> Result<Option<String>> {
+    let mut value = flag.filter(|v| !v.trim().is_empty());
     if value.is_none() && std::io::stdin().is_terminal() {
         value = prompt(question)?.filter(|v| !v.trim().is_empty());
     }
@@ -241,7 +283,7 @@ fn agent_config(dir: &Path) -> Result<AgentConfig> {
     let host = get("LIGHTHOUSE_HOST").context("LIGHTHOUSE_HOST isn't configured — run `lighthouse crawler setup` first")?;
     let crawler_id = get("CRAWLER_ID").context("CRAWLER_ID isn't configured — run `lighthouse crawler setup` first")?;
     Ok(AgentConfig {
-        host: parse_host(&host)?,
+        host: parse_host(&host).with_context(|| format!("fix LIGHTHOUSE_HOST in {}", env_path.display()))?,
         crawler_id,
         key: read_key(&dir.join("crawler.key"))?,
         concurrency: number("CRAWLER_CONCURRENCY", 3)?.max(1) as u32,
@@ -251,9 +293,12 @@ fn agent_config(dir: &Path) -> Result<AgentConfig> {
     })
 }
 
-// The server URL as a base the API paths are joined onto (so with a trailing slash).
+// The server URL as a base the API paths are joined onto (so with a trailing slash). A bare hostname
+// ("lighthouse.example.com") means https.
 fn parse_host(host: &str) -> Result<Url> {
-    let url = Url::parse(&format!("{}/", host.trim().trim_end_matches('/')))
+    let trimmed = host.trim().trim_end_matches('/');
+    let with_scheme = if trimmed.contains("://") { trimmed.to_string() } else { format!("https://{trimmed}") };
+    let url = Url::parse(&format!("{with_scheme}/"))
         .with_context(|| format!("LIGHTHOUSE_HOST \"{host}\" isn't a URL"))?;
     if url.scheme() != "http" && url.scheme() != "https" {
         bail!("LIGHTHOUSE_HOST must be an http(s) URL");
@@ -340,16 +385,31 @@ fn install_service(dir: &Path) -> Result<()> {
         dir = dir.display(),
         exe = exe.display()
     );
-    std::fs::write(format!("/etc/systemd/system/{SERVICE}.service"), unit).context("writing the systemd unit")?;
+    std::fs::write(unit_path(), unit).context("writing the systemd unit")?;
     system::run("systemctl", &["daemon-reload"])?;
     system::run("systemctl", &["enable", SERVICE])?;
-    println!("==> Starting the crawler agent ({SERVICE}.service)...");
-    system::run("systemctl", &["restart", SERVICE])
+    println!("==> Installed {SERVICE}.service");
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn unit_path() -> String {
+    format!("/etc/systemd/system/{SERVICE}.service")
+}
+
+#[cfg(target_os = "linux")]
+fn service_installed() -> bool {
+    Path::new(&unit_path()).exists()
 }
 
 #[cfg(not(target_os = "linux"))]
 fn install_service(_dir: &Path) -> Result<()> {
-    bail!("Configured, but running the agent as a service is Linux-only. Run `lighthouse crawler run` to start it.")
+    bail!("Docker and the image are ready, but running the agent as a service is Linux-only. Once configured (`lighthouse crawler setup`), run `lighthouse crawler run` to start it.")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn service_installed() -> bool {
+    false
 }
 
 #[cfg(target_os = "linux")]

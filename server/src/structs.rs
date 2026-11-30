@@ -11,6 +11,11 @@ pub struct Config {
     pub database: Option<ConfigDatabase>,
     pub smtp: Option<ConfigSmtp>,
     pub access: Option<ConfigAccess>,
+    // The search backend: one of [elasticsearch] or [opensearch], see globals/search.rs.
+    pub elasticsearch: Option<ConfigSearch>,
+    pub opensearch: Option<ConfigSearch>,
+    // [crawl] in the config, see globals/crawl_queue.rs.
+    pub crawl: Option<ConfigCrawl>,
     // [[crawler]] entries, one per crawler VPS (added by `lighthouse crawler keygen`).
     #[serde(default)]
     pub crawler: Vec<ConfigCrawler>
@@ -50,6 +55,17 @@ pub struct ConfigSmtp {
     pub reply_to_address: Option<String>
 }
 
+// [elasticsearch] or [opensearch] in the config, see globals/search.rs.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConfigSearch {
+    pub host: Option<String>,
+    pub username: Option<String>,
+    // The environment variable holding the password (passwords are never stored in the config).
+    pub password_env: Option<String>,
+    // A private CA to validate the backend's certificate against, instead of the system trust store.
+    pub ca_cert_path: Option<String>,
+}
+
 // [access] in the config, see globals/access.rs.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ConfigAccess {
@@ -57,6 +73,17 @@ pub struct ConfigAccess {
     pub require_signin: bool,
     #[serde(default = "default_true")]
     pub allow_signup: bool,
+}
+
+// What gets crawled, from [crawl] in the config:
+//
+//   [crawl]
+//   allowed_domains = ["en.wikipedia.org", "example.com"]
+//
+// A domain covers its subdomains too. Without allowed_domains, any site can be crawled; with it, only those.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConfigCrawl {
+    pub allowed_domains: Option<Vec<String>>,
 }
 
 // A crawler VPS allowed to claim crawl jobs and hand out crawl tokens, see globals/crawl_token.rs. It signs with the
