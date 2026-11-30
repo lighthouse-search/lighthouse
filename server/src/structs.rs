@@ -79,11 +79,26 @@ pub struct ConfigAccess {
 //
 //   [crawl]
 //   allowed_domains = ["en.wikipedia.org", "example.com"]
+//   user_agent = "LighthouseBot/1.0 (+https://lighthouse.example.com/bot)"
+//   require_search_signal = false
+//   robots_cache_hours = 24
+//   sitemap_refresh_hours = 168
 //
 // A domain covers its subdomains too. Without allowed_domains, any site can be crawled; with it, only those.
+// user_agent is what the crawlers' browser identifies as (default "LighthouseBot/1.0"). It's sent to crawlers with
+// each job, so changing it only takes a server restart. Sites are only crawled where robots.txt allows it, and not
+// where its Content-Signal doesn't say search=yes; with require_search_signal, only sites whose robots.txt says
+// search=yes are crawled (see globals/robots.rs).
 #[derive(Clone, Debug, Deserialize)]
 pub struct ConfigCrawl {
     pub allowed_domains: Option<Vec<String>>,
+    pub user_agent: Option<String>,
+    #[serde(default)]
+    pub require_search_signal: bool,
+    // How long a site's robots.txt is cached (in OpenSearch) before it's fetched again. Default 24.
+    pub robots_cache_hours: Option<u64>,
+    // How often a site's sitemaps are read again for new pages. Default 168 (a week).
+    pub sitemap_refresh_hours: Option<u64>,
 }
 
 // A crawler VPS allowed to claim crawl jobs and hand out crawl tokens, see globals/crawl_token.rs. It signs with the
@@ -258,5 +273,7 @@ pub struct SearchResult {
     pub url: String,
     pub title: Option<String>,
     pub text: Option<String>,
+    // Ranges of `text` matching the search, as [start, end) UTF-16 offsets (see globals/text.rs).
+    pub highlights: Vec<[usize; 2]>,
     pub favicon: Option<String>
 }

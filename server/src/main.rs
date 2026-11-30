@@ -26,6 +26,10 @@ pub mod globals {
     pub mod crawl_token;
     pub mod environment_variables;
     pub mod http_signature;
+    pub mod outbound;
+    pub mod robots;
+    pub mod sitemaps;
+    pub mod sites;
     pub mod search;
     pub mod text;
 }
@@ -117,6 +121,8 @@ fn get_config() -> Result<Config, Box<dyn Error>> {
 
 fn main() {
     // No subcommand (or `serve`) boots the API server. The other commands run instead of it and exit.
+    // RUST_LOG applies to every command, not just the server.
+    env_logger::init();
     let cli = Cli::parse_from(args());
     let result = match cli.command {
         None | Some(Command::Serve) => {
@@ -137,11 +143,9 @@ fn main() {
 
 #[tokio::main]
 async fn serve() {
-    env_logger::init();
-
     // Promote `considering` URLs to `pending` so the crawl queue API has work
     // to hand out.
-    std::thread::spawn(crate::globals::crawl_queue::consider_queue);
+    tokio::spawn(crate::globals::crawl_queue::consider_queue());
 
     // Previously `lighthouse_port` (still honoured), defaulting to 0.0.0.0:4459.
     let address = env::var("LIGHTHOUSE_ADDRESS")

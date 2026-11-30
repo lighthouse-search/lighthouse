@@ -78,7 +78,7 @@ Make target: `make reset-password EMAIL=someone@example.com CONFIG=...`
 lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse [more urls...]
 ```
 
-Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, and on a site in `[crawl] allowed_domains` if the config has one. It checks every URL before queuing any.
+Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
 
 ## Crawler commands
 
@@ -153,11 +153,14 @@ It's safe to run again. `--host` and `--id` are needed every time (values alread
 ### `crawler run`
 
 ```
-lighthouse crawler run
+lighthouse crawler run [--image <image>]
 ```
+
+`--image` runs a different crawl image (e.g. a local build, `lighthouse-crawler:local`) for this run only, without changing `CRAWLER_IMAGE` in `.env`.
 
 Runs the agent in the foreground. This is what the systemd service runs. The agent:
 
+- Pulls the crawl image when it starts, so a restart picks up a newer one. If the pull fails, it uses the local copy.
 - Claims jobs from `/api/native-v1/crawler/queue`, signing each request with the crawler key (keyid `crawler:<id>`).
 - Starts each job in a new container on the isolated `lighthouse-crawl` network. The container is read-only, has every Linux capability dropped, is limited to 1 CPU and 1 GiB, and is removed when it exits.
 - Kills a container that runs longer than `CRAWLER_TIMEOUT`.

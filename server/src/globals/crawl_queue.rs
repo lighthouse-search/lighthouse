@@ -2,9 +2,11 @@
 //
 //   considering -> pending -> crawling -> crawled
 //
-// URLs are added as `considering` when a crawled page links to them (endpoints/native_api/crawler.rs), or as
-// `pending` by `lighthouse crawl <url>`. Anything outside [crawl] allowed_domains is never added, and one that's
-// already queued when the allowlist changes is marked `blocked` instead of being handed to a crawler.
+// URLs are added as `considering` when a crawled page links to them (endpoints/native_api/crawler.rs), and
+// consider_queue checks them against their site's robots.txt (globals/robots.rs) before they become `pending`;
+// `lighthouse crawl <url>` checks robots.txt itself and adds them as `pending`. Ones robots.txt disallows are marked
+// `disallowed`. Anything outside [crawl] allowed_domains is never added, and one that's already queued when the
+// allowlist changes is marked `blocked` instead of being handed to a crawler.
 
 use diesel::prelude::*;
 use diesel::MysqlConnection;
@@ -122,36 +124,84 @@ pub fn claim_next_url(db: &mut MysqlConnection, node_id: &str) -> Option<Crawler
     .expect("Failed to claim URL from crawl queue")
 }
 
-/// Background worker: promotes URLs that have cleared consideration
-/// (`considering` -> `pending`) so the crawl queue API has something to hand
-/// out. Runs on its own thread for the lifetime of the process.
-pub fn consider_queue() {
+// How many `considering` URLs consider_queue loads at once.
+const CONSIDER_BATCH: i64 = 200;
+
+/// Background task: decides what happens to each `considering` URL. One its site's robots.txt allows becomes
+/// `pending`, so the crawl queue API hands it out; one it disallows (or whose Content-Signal doesn't allow search)
+/// becomes `disallowed`; one outside [crawl] allowed_domains becomes `blocked`. If robots.txt can't be fetched right
+/// now, the URL stays `considering` and is tried again next pass. Runs for the lifetime of the server.
+pub async fn consider_queue() {
     loop {
-        std::thread::sleep(std::time::Duration::from_secs(60));
-
-        let mut db = match crate::DB_POOL.get() {
-            Ok(db) => db,
-            Err(e) => {
-                log::error!("consider_queue: failed to get DB connection: {e}");
-                continue;
-            }
-        };
-
-        // TODO: real consideration (robots.txt, per-host rate limits, dedup
-        // against already-indexed URLs). For now every considered URL is
-        // promoted straight to pending.
-        let result = diesel::update(
-            crawler_queue::table.filter(crawler_queue::status.eq("considering")),
-        )
-        .set(crawler_queue::status.eq("pending"))
-        .execute(&mut *db);
-
-        match result {
-            Ok(n) if n > 0 => log::info!("consider_queue: promoted {n} URL(s) to pending"),
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        if let Err(e) = consider_pass().await {
+            log::error!("consider_queue: {e}");
+        }
+        // Sites already known whose sitemaps are due a re-read (globals/sitemaps.rs).
+        match crate::globals::sitemaps::refresh_overdue().await {
+            Ok(n) if n > 0 => log::info!("consider_queue: queued {n} URL(s) from sitemaps"),
             Ok(_) => {}
-            Err(e) => log::error!("consider_queue: promotion failed: {e}"),
+            Err(e) => log::warn!("consider_queue: sitemaps: {e}"),
         }
     }
+}
+
+// One pass over every `considering` URL, in batches by id.
+async fn consider_pass() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut after_id: i64 = 0;
+    let (mut promoted, mut disallowed, mut waiting, mut from_sitemaps) = (0, 0, 0, 0);
+    // Sites seen this pass, whose sitemaps are read if they're new or due (globals/sitemaps.rs).
+    let mut sites: std::collections::HashSet<String> = std::collections::HashSet::new();
+    loop {
+        let batch: Vec<CrawlerQueue> = crawler_queue::table
+            .filter(crawler_queue::status.eq("considering"))
+            .filter(crawler_queue::id.gt(after_id))
+            .order(crawler_queue::id.asc())
+            .limit(CONSIDER_BATCH)
+            .load(&mut *crate::DB_POOL.get()?)?;
+        let Some(last) = batch.last() else { break };
+        after_id = last.id;
+
+        for item in &batch {
+            let url = item.url.as_deref().unwrap_or_default();
+            if let (true, Ok(parsed)) = (crawl_allowed(url), Url::parse(url)) {
+                let origin = parsed.origin().ascii_serialization();
+                if sites.insert(origin.clone()) {
+                    match crate::globals::sitemaps::refresh_if_due(&origin).await {
+                        Ok(n) => from_sitemaps += n,
+                        Err(e) => log::warn!("consider_queue: sitemaps for {origin}: {e}"),
+                    }
+                }
+            }
+            let status = if !crawl_allowed(url) {
+                "blocked"
+            } else {
+                match crate::globals::robots::check(url).await {
+                    crate::globals::robots::Verdict::Allowed => {
+                        promoted += 1;
+                        "pending"
+                    }
+                    crate::globals::robots::Verdict::Disallowed(reason) => {
+                        log::debug!("consider_queue: not crawling {url}: {reason}");
+                        disallowed += 1;
+                        "disallowed"
+                    }
+                    crate::globals::robots::Verdict::Unreachable(reason) => {
+                        log::debug!("consider_queue: {url} waits: {reason}");
+                        waiting += 1;
+                        continue;
+                    }
+                }
+            };
+            diesel::update(crawler_queue::table.filter(crawler_queue::id.eq(item.id)).filter(crawler_queue::status.eq("considering")))
+                .set(crawler_queue::status.eq(status))
+                .execute(&mut *crate::DB_POOL.get()?)?;
+        }
+    }
+    if promoted + disallowed + waiting + from_sitemaps > 0 {
+        log::info!("consider_queue: {promoted} URL(s) to crawl, {disallowed} disallowed by robots.txt, {waiting} waiting for robots.txt, {from_sitemaps} queued from sitemaps");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

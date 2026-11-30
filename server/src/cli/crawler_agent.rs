@@ -45,6 +45,8 @@ pub struct AgentConfig {
 struct Job {
     id: i64,
     url: String,
+    // [crawl] user_agent from the server's config, if it sets one.
+    user_agent: Option<String>,
 }
 
 pub fn run(config: AgentConfig) -> Result<()> {
@@ -62,6 +64,7 @@ async fn run_async(config: AgentConfig) -> Result<()> {
         .context("Failed to build the HTTP client")?;
 
     remove_containers(&config.crawler_id).await;
+    pull_image(&config.image).await;
     let isolation = Arc::new(Isolation::setup(&config.host).await?);
     println!(
         "==> Crawler \"{}\" pulling jobs from {} with {} concurrent container(s) of {}",
@@ -94,7 +97,10 @@ async fn work(worker: u32, config: Arc<AgentConfig>, client: reqwest::Client, is
                     eprintln!("[job {}] {e:#}", job.id);
                 }
             }
-            Ok(None) => tokio::time::sleep(config.interval).await,
+            Ok(None) => {
+                log::debug!("[worker {worker}] no pending jobs; asking again in {}s", config.interval.as_secs());
+                tokio::time::sleep(config.interval).await
+            }
             Err(e) => {
                 eprintln!("[worker {worker}] couldn't claim a job: {e:#}");
                 tokio::time::sleep(config.interval).await;
@@ -128,6 +134,7 @@ async fn claim(config: &AgentConfig, client: &reqwest::Client) -> Result<Option<
         .await
         .context("Request to the crawl queue failed")?;
     let status = response.status();
+    log::trace!("crawl queue responded {status}");
     let body: serde_json::Value = response.json().await.context("The crawl queue didn't return JSON")?;
     if !status.is_success() {
         bail!("the crawl queue returned {status}: {}", body["message"].as_str().unwrap_or("no message"));
@@ -138,7 +145,13 @@ async fn claim(config: &AgentConfig, client: &reqwest::Client) -> Result<Option<
     };
     let id = item["id"].as_i64().context("Crawl job without an id")?;
     let url = item["url"].as_str().context("Crawl job without a url")?.to_string();
-    Ok(Some(Job { id, url }))
+    log::debug!("claimed job {id}: {url}");
+    // Control characters would break the header; ignore a user agent with any.
+    let user_agent = body["user_agent"].as_str()
+        .map(str::trim)
+        .filter(|ua| !ua.is_empty() && !ua.chars().any(char::is_control))
+        .map(str::to_string);
+    Ok(Some(Job { id, url, user_agent }))
 }
 
 // Starts a fresh container for one job with a token locked to the job's site, and waits for it (killing it if it
@@ -175,6 +188,7 @@ async fn crawl(config: &AgentConfig, job: &Job) -> Result<()> {
         // Passed through docker's own environment rather than its arguments, so the token isn't in `ps`.
         .args(["-e", "LIGHTHOUSE_CRAWL_TOKEN"])
         .env("LIGHTHOUSE_CRAWL_TOKEN", &token)
+        .args(["-e", &format!("LIGHTHOUSE_USER_AGENT={}", job.user_agent.as_deref().unwrap_or_default())])
         .arg(&config.image)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -228,6 +242,18 @@ fn container_host(host: &Url) -> (Url, bool) {
         return (host.clone(), false);
     }
     (url, local)
+}
+
+// Pulls the crawl image, so a restart picks up a newer one (`docker run` only pulls an image it doesn't have, and
+// otherwise keeps using the local copy however old). If that fails (offline, or a local-only image), the local copy
+// is used, if there is one.
+async fn pull_image(image: &str) {
+    println!("==> Pulling {image}...");
+    match Command::new("docker").args(["pull", "-q", image]).stdout(Stdio::null()).output().await {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => eprintln!("[warn] Couldn't pull {image}, using the local copy if there is one: {}", String::from_utf8_lossy(&output.stderr).trim()),
+        Err(e) => eprintln!("[warn] Couldn't run docker pull: {e}"),
+    }
 }
 
 // Force-removes this crawler's containers, e.g. left running by a previous agent that crashed.

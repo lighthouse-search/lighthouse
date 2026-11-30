@@ -1264,6 +1264,7 @@ dependencies = [
  "diesel",
  "ed25519-dalek",
  "env_logger",
+ "flate2",
  "lettre",
  "log",
  "mysqlclient-sys",

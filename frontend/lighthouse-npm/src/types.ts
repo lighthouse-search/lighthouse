@@ -56,6 +56,8 @@ export interface SearchResult {
   url: string;
   title: string | null;
   text: string | null;
+  /** Ranges of `text` that match the search, as [start, end) offsets into it (JavaScript string indices). */
+  highlights?: [number, number][];
   favicon: string | null;
 }
 

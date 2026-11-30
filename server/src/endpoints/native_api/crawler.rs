@@ -137,7 +137,9 @@ pub async fn crawler_queue(crawler: CrawlerAuthenticationOutput) -> ApiResult {
     match crate::globals::crawl_queue::claim_next_url(&mut *db, &crawler.crawler_id) {
         Some(item) => ok(json!({
             "ok": true,
-            "data": vec![item]
+            "data": vec![item],
+            // [crawl] user_agent, for the crawl container's browser (null: the crawler's default).
+            "user_agent": crate::CONFIG_VALUE.crawl.as_ref().and_then(|crawl| crawl.user_agent.clone())
         })),
         None => ok(json!({
             "ok": true,

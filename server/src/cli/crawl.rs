@@ -6,6 +6,7 @@ use clap::Args;
 use url::Url;
 
 use crate::globals::crawl_queue::{self, Enqueued};
+use crate::globals::robots::{self, Verdict};
 
 #[derive(Args)]
 pub struct CrawlArgs {
@@ -27,6 +28,16 @@ pub fn crawl(args: CrawlArgs) -> Result<()> {
         urls.push(url);
     }
 
+    // And that their sites' robots.txt allows crawling them.
+    let runtime = tokio::runtime::Runtime::new().context("Failed to start the async runtime")?;
+    for url in &urls {
+        match runtime.block_on(robots::check(url)) {
+            Verdict::Allowed => {}
+            Verdict::Disallowed(reason) => bail!("{url} can't be crawled: {reason}."),
+            Verdict::Unreachable(reason) => bail!("{url} can't be crawled right now: {reason}. Try again later."),
+        }
+    }
+
     let mut db = crate::DB_POOL.get().context("Couldn't connect to the database")?;
     for url in urls {
         match crawl_queue::enqueue(&mut db, &url).with_context(|| format!("Couldn't queue {url}"))? {
@@ -35,5 +46,26 @@ pub fn crawl(args: CrawlArgs) -> Result<()> {
             Enqueued::AlreadyQueued(status) => println!("Already queued: {url} ({status})"),
         }
     }
+
+    // A new site's sitemaps (or ones due a re-read) are read too, and their pages queued for consideration.
+    let mut origins: Vec<String> = args_origins(&args.urls);
+    origins.dedup();
+    for origin in origins {
+        match runtime.block_on(crate::globals::sitemaps::refresh_if_due(&origin)) {
+            Ok(0) => {}
+            Ok(n) => println!("Queued {n} URL(s) from {origin}'s sitemaps"),
+            Err(e) => eprintln!("[warn] Couldn't read {origin}'s sitemaps: {e}"),
+        }
+    }
     Ok(())
+}
+
+// The distinct origins ("https://example.com") of the given URLs.
+fn args_origins(urls: &[String]) -> Vec<String> {
+    let mut origins: Vec<String> = urls.iter()
+        .filter_map(|url| Url::parse(url.trim()).ok())
+        .map(|url| url.origin().ascii_serialization())
+        .collect();
+    origins.sort();
+    origins
 }

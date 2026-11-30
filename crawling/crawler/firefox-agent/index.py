@@ -43,7 +43,8 @@ print(f"Crawling... {url}")
 # the container), so no FirefoxProfile() juggling is needed.
 options = Options()
 options.add_argument("-headless")
-options.set_preference("general.useragent.override", "LighthouseBot/1.0")
+# [crawl] user_agent from the Lighthouse server's config, passed on by the agent.
+options.set_preference("general.useragent.override", os.getenv("LIGHTHOUSE_USER_AGENT") or "LighthouseBot/1.0")
 # Both are installed in the image (see the Dockerfile). Naming them skips
 # Selenium Manager, which has no linux/aarch64 build, so it fails on arm64.
 options.binary_location = os.getenv("FIREFOX_BINARY", "/usr/bin/firefox-esr")

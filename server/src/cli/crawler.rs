@@ -47,7 +47,7 @@ pub enum CrawlerAction {
     /// (On the crawler VPS) Store the server URL, crawler id and private key, and start the agent.
     Setup(SetupArgs),
     /// Run the crawler agent in the foreground (what the service runs).
-    Run,
+    Run(RunArgs),
     /// Start (or restart) the crawler agent service.
     Start,
     /// Stop the crawler agent service (and its containers).
@@ -65,6 +65,13 @@ pub struct KeygenArgs {
     /// Where to write the private key (default: ./<id>.key). Copy it to the crawler VPS, then delete it here.
     #[arg(long)]
     pub out: Option<PathBuf>,
+}
+
+#[derive(Args)]
+pub struct RunArgs {
+    /// Crawl container image for this run, instead of CRAWLER_IMAGE from .env (which `setup --image` sets).
+    #[arg(long)]
+    pub image: Option<String>,
 }
 
 #[derive(Args)]
@@ -94,7 +101,13 @@ pub fn run(args: CrawlerArgs, config_path: Option<&str>) -> Result<()> {
         CrawlerAction::Keygen(a) => keygen(a, config_path),
         CrawlerAction::Install => install(),
         CrawlerAction::Setup(a) => setup(a),
-        CrawlerAction::Run => crawler_agent::run(agent_config(&state_dir())?),
+        CrawlerAction::Run(a) => {
+            let mut config = agent_config(&state_dir())?;
+            if let Some(image) = a.image {
+                config.image = image;
+            }
+            crawler_agent::run(config)
+        }
         CrawlerAction::Start => service(&["restart", SERVICE]),
         CrawlerAction::Stop => service(&["stop", SERVICE]),
         CrawlerAction::Status => service(&["status", "--no-pager", SERVICE]),

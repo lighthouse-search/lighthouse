@@ -37,3 +37,12 @@ allow_signup = true      # false: no signups from the site (make accounts with: 
 # Queue URLs with: lighthouse crawl <url>
 [crawl]
 allowed_domains = ["example.com", "en.wikipedia.org"]
+# What the crawlers' browser identifies as. Default: "LighthouseBot/1.0".
+# user_agent = "LighthouseBot/1.0 (+https://lighthouse.example.com/bot)"
+# Pages are only crawled where the site's robots.txt allows it, and not where its Content-Signal doesn't say
+# search=yes. true: only crawl sites whose robots.txt explicitly says Content-Signal: search=yes.
+# require_search_signal = false
+# How long a site's robots.txt is cached (in OpenSearch) before it's fetched again. Default 24.
+# robots_cache_hours = 24
+# How often a site's sitemaps are read again for new pages. Default 168 (a week).
+# sitemap_refresh_hours = 168

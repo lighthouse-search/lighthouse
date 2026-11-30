@@ -35,6 +35,28 @@ async function get_page_urls(text) {
     return urls;
 }
 
+// Page chrome rather than content: navigation, headers, footers, sidebars, menus, forms, and things hidden from
+// readers. Matched by element and ARIA role, so it works without knowing the site.
+const NOT_CONTENT = [
+    "nav", "header", "footer", "aside", "form", "dialog", "menu",
+    "script", "style", "noscript", "template", "iframe", "svg", "button", "select",
+    "[role=navigation]", "[role=banner]", "[role=contentinfo]", "[role=complementary]",
+    "[role=search]", "[role=menu]", "[role=menubar]", "[role=toolbar]", "[role=dialog]",
+    "[aria-hidden=true]", "[hidden]"
+].join(", ");
+
+// The page's main content as text: its <main> (or [role=main], or <article>) if it has one, otherwise the body,
+// without the page chrome above. The chrome is hidden in the live page rather than removed from a copy, because
+// innerText only lays text out properly (spaces and line breaks between blocks) for rendered elements. The page is
+// thrown away after the crawl, so changing it doesn't matter.
+function get_main_text() {
+    const root = document.querySelector("main, [role=main]") || document.querySelector("article") || document.body;
+    for (const element of root.querySelectorAll(NOT_CONTENT)) {
+        element.style.setProperty("display", "none", "important");
+    }
+    return root.innerText.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+}
+
 async function get_metatags() {
     try {
         // Get all meta tags
@@ -88,12 +110,13 @@ function crawl() {
     setTimeout(async () => {
         // console.log("test ", document.querySelectorAll('main'));
 
+        // Links come from the whole page, before get_main_text() hides its menus and navigation.
         const urls = await get_page_urls(document.body.textContent);
         const result = {
             url: window.location.href,
             content: {
                 title: document.title,
-                text: document.body.outerText,
+                text: get_main_text(),
                 // html: document.documentElement.outerHTML
                 urls: urls,
                 metatag: await get_metatags(),
