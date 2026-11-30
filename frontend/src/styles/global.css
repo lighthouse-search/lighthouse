@@ -6,8 +6,6 @@
   --surface-subtle: #f8f9fa;
   --surface-subtle-border: #dadce0;
   --surface-subtle-border-hover: #bcc0c4;
-  /* The page itself, for things that cover content scrolling under them (the results page's search bar). */
-  --page-background: #ffffff;
 }
 
 /* Apply to any element that should read as a subtle raised surface. */

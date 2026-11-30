@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { SearchResult as Result } from "@oracularhades/lighthouse";
 import AppShell from "@/components/AppShell";
-import IconButton from "@/components/IconButton";
 import Loading from "@/components/Loading";
 import MockBadge from "@/components/MockBadge";
 import SearchInput from "@/components/SearchInput";
@@ -19,8 +18,9 @@ function QueryLayout({ children }: { children: ReactNode }) {
     <AppShell className="query_search_container">
       <div className="search_row row align_items_unset column_gap_10 pl-8">
         <div className="query_search_results_outer row_gap_6">
-          {/* Stays at the top while the results scroll under it. */}
-          <div className="query_search_header">
+          {/* Stays at the top of the page's scroll area (just under the topbar) while the results scroll under it,
+              covering them with the page background and fading out below so they don't end at a hard line. */}
+          <div className="sticky top-0 z-10 bg-white pt-2.5 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-white after:to-transparent after:content-['']">
             <div className="query_search_bar_container">
               <SearchInput className="query_search_bar_input" />
               {/* <IconButton icon="/icons/filter1.svg" aria-label="Filters" /> */}

@@ -25,27 +25,6 @@
     box-sizing: border-box;
 }
 
-/* Sticks to the top of the page's scroll area (AppShell), just under the topbar, with the results scrolling beneath
-   it. It covers them with the page background and fades out at the bottom, so they don't end at a hard line. */
-.query_search_header {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    padding: 10px 0 8px;
-    background-color: var(--page-background);
-}
-
-.query_search_header::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 100%;
-    height: 12px;
-    background: linear-gradient(var(--page-background), transparent);
-    pointer-events: none;
-}
-
 .query_search_bar_container {
     display: flex;
     flex-direction: row;
