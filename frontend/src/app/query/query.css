@@ -5,16 +5,16 @@
     height: 100%;
     box-sizing: border-box;
     row-gap: 4px;
-    padding: 14px;
+    padding: 4px 14px 14px;
 }
 
+/* The page (AppShell) scrolls, not this. */
 .query_search_results_outer {
     display: flex;
     flex-direction: column;
     width: 100%;
-    overflow-y: scroll;
     box-sizing: border-box;
-    min-width: 440px;
+    min-width: 0;
     max-width: 800px;
     padding: 2px;
 }
@@ -25,12 +25,34 @@
     box-sizing: border-box;
 }
 
+/* Sticks to the top of the page's scroll area (AppShell), just under the topbar, with the results scrolling beneath
+   it. It covers them with the page background and fades out at the bottom, so they don't end at a hard line. */
+.query_search_header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 10px 0 8px;
+    background-color: var(--page-background);
+}
+
+.query_search_header::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 12px;
+    background: linear-gradient(var(--page-background), transparent);
+    pointer-events: none;
+}
+
 .query_search_bar_container {
     display: flex;
     flex-direction: row;
     align-items: center;
     column-gap: 8px;
     width: 100%;
+    max-width: 680px
 }
 
 .query_search_bar_container .search_bar_input {

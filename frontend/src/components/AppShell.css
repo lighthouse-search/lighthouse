@@ -1,15 +1,20 @@
+/* The page is exactly the window's height (the body doesn't scroll): the topbar, then the content, which takes
+   the rest and scrolls. The content used to be 100vh tall on its own, so with the topbar above it the bottom of it
+   (the last search results) hung off the bottom of the window where it couldn't be scrolled to. */
 .app_shell {
     display: flex;
     flex-direction: column;
+    height: 100vh;
+    height: 100dvh; /* the visible height on mobile, where 100vh includes the hidden browser toolbar */
 }
 
 .app_shell_children {
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100vh;
-    /* overflow: hidden; */
-    overflow-y: scroll;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .photo_background {

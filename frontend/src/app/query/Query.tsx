@@ -17,11 +17,14 @@ import { signInHref } from "@/lib/session";
 function QueryLayout({ children }: { children: ReactNode }) {
   return (
     <AppShell className="query_search_container">
-      <div className="search_row row align_items_unset column_gap_10">
+      <div className="search_row row align_items_unset column_gap_10 pl-8">
         <div className="query_search_results_outer row_gap_6">
-          <div className="query_search_bar_container">
-            <SearchInput className="query_search_bar_input" />
-            <IconButton icon="/icons/filter1.svg" aria-label="Filters" />
+          {/* Stays at the top while the results scroll under it. */}
+          <div className="query_search_header">
+            <div className="query_search_bar_container">
+              <SearchInput className="query_search_bar_input" />
+              {/* <IconButton icon="/icons/filter1.svg" aria-label="Filters" /> */}
+            </div>
           </div>
 
           <MockBadge />

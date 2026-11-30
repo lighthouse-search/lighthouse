@@ -23,7 +23,7 @@ pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
     timing_markers.push(get_timestamp());
 
     if is_null_or_whitespace(query.clone()) {
-        return Err(ApiError::bad_request("params.query is null or whitespace."));
+        return Err(ApiError::bad_request("Query is empty"));
     }
     
     let query_unwrapped = query.unwrap();
