@@ -28,7 +28,7 @@
 //! device's stored ed25519 public key, then verifies.
 
 use base64::{engine::general_purpose, Engine as _};
-use ed25519_dalek::{Signature, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -196,6 +196,59 @@ pub fn verify_parsed(
     verifying_key
         .verify_strict(base.as_bytes(), &signature)
         .map_err(|_| "Signature verification failed.".to_string())
+}
+
+/// Header values for a request signed by [`sign_request`].
+pub struct SignedHeaders {
+    pub signature_input: String,
+    pub signature: String,
+    /// Set when the request has a body; send it as the `Content-Digest` header.
+    pub content_digest: Option<String>,
+}
+
+/// Sign a request in the per-request shape that [`verify_parsed`] (and Lighthouse's `verify_request`) expects:
+/// `("@method" "@authority" "@path" "@query")`, plus `content-digest` when there's a body. Lighthouse-only (Guard
+/// doesn't sign in Rust); the crawler agent uses it to sign with its crawler key.
+pub fn sign_request(
+    key: &SigningKey,
+    keyid: &str,
+    method: &str,
+    authority: &str,
+    path: &str,
+    query: Option<&str>,
+    body: &[u8],
+) -> SignedHeaders {
+    let content_digest = (!body.is_empty())
+        .then(|| format!("sha-256=:{}:", general_purpose::STANDARD.encode(Sha256::digest(body))));
+
+    let mut components = vec!["@method", "@authority", "@path", "@query"];
+    if content_digest.is_some() {
+        components.push("content-digest");
+    }
+    let params_raw = format!(
+        "({});created={};keyid=\"{}\";alg=\"ed25519\"",
+        components.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(" "),
+        now_secs(),
+        keyid
+    );
+
+    let ctx = RequestContext {
+        method,
+        authority,
+        path,
+        query,
+        content_digest: content_digest.as_deref(),
+        body: None,
+    };
+    let components: Vec<String> = components.iter().map(|c| c.to_string()).collect();
+    let base = build_base(&components, &params_raw, Some(&ctx)).expect("every signed component has a value");
+    let signature = general_purpose::STANDARD.encode(key.sign(base.as_bytes()).to_bytes());
+
+    SignedHeaders {
+        signature_input: format!("sig1={}", params_raw),
+        signature: format!("sig1=:{}:", signature),
+        content_digest,
+    }
 }
 
 /// Build the RFC 9421 §2.5 signature base from the covered components.
@@ -463,6 +516,30 @@ mod tests {
             body: Some(body),
         };
         verify_parsed(&parsed, public_key, Some(&ctx), None).expect("verify js vector");
+    }
+
+    #[test]
+    fn verifies_sign_request() {
+        let (signing_key, public_b64) = test_keys();
+        let body = b"{\"a\":1}";
+        let signed = sign_request(&signing_key, "crawler:vps-1", "POST", "lighthouse.example", "/api/x", Some("q=1"), body);
+        let parsed = parse(&signed.signature_input, &signed.signature).expect("parse");
+        assert_eq!(parsed.keyid, "crawler:vps-1");
+        let ctx = RequestContext {
+            method: "POST",
+            authority: "lighthouse.example",
+            path: "/api/x",
+            query: Some("q=1"),
+            content_digest: signed.content_digest.as_deref(),
+            body: Some(body),
+        };
+        verify_parsed(&parsed, &public_b64, Some(&ctx), Some(300)).expect("verify");
+
+        let signed = sign_request(&signing_key, "k", "GET", "lighthouse.example", "/api/x", None, b"");
+        assert!(signed.content_digest.is_none());
+        let parsed = parse(&signed.signature_input, &signed.signature).expect("parse");
+        let ctx = RequestContext { method: "GET", authority: "lighthouse.example", path: "/api/x", query: None, content_digest: None, body: Some(b"") };
+        verify_parsed(&parsed, &public_b64, Some(&ctx), Some(300)).expect("verify bodiless");
     }
 
     #[test]

@@ -58,6 +58,14 @@ pub fn ensure_docker() -> Result<()> {
     install_docker_for_platform()
 }
 
+/// Make sure we're root on Linux (re-exec'ing under sudo if not), for writing
+/// the systemd unit and /etc/lighthouse. Nothing to do elsewhere.
+pub fn require_root() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    linux::require_root_or_reexec()?;
+    Ok(())
+}
+
 #[cfg(not(target_os = "linux"))]
 fn install_docker_for_platform() -> Result<()> {
     bail!(
@@ -101,16 +109,16 @@ mod linux {
 
     /// Ensure we're root, re-exec'ing the whole command under `sudo -E` if not
     /// (so the user types their password at most once). Returns only when root.
-    fn require_root_or_reexec() -> Result<()> {
+    pub fn require_root_or_reexec() -> Result<()> {
         if is_root() {
             return Ok(());
         }
         if !which("sudo") {
-            bail!("installing Docker needs root — re-run as root or install sudo");
+            bail!("this needs root — re-run as root or install sudo");
         }
         let exe = std::env::current_exe().context("could not resolve own path")?;
         let args: Vec<String> = std::env::args().skip(1).collect();
-        eprintln!("==> Installing Docker needs root; re-running under sudo...");
+        eprintln!("==> This needs root; re-running under sudo...");
         // exec() replaces this process and only returns on failure.
         let err = Command::new("sudo").arg("-E").arg(exe).args(args).exec();
         Err(err).context("failed to re-exec under sudo")

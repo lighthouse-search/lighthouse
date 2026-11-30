@@ -200,9 +200,19 @@ pub fn devices_delete_all(db: &mut MysqlConnection, account_id: &str, keep: Opti
     diesel::delete(device::table.filter(device::id.eq_any(ids))).execute(db)
 }
 
-/// Checks a request's RFC 9421 signature against the device it names, and returns who sent it.
+// Crawler VPSs sign their requests with keyid "crawler:<id>" and the key of that [[crawler]] in the config, rather
+// than as a device (see globals/crawl_token.rs).
+pub const CRAWLER_KEYID_PREFIX: &str = "crawler:";
+
+// Who signed a request.
+pub enum RequestSigner {
+    Device(RequestAuthenticationOutput),
+    Crawler(CrawlerAuthenticationOutput),
+}
+
+/// Checks a request's RFC 9421 signature against the device (or crawler) it names, and returns who sent it.
 /// `body` is the whole request body: when there is one, the signature has to cover its Content-Digest.
-pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> Result<RequestAuthenticationOutput, String> {
+pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> Result<RequestSigner, String> {
     let header = |name: &str| parts.headers.get(name).and_then(|value| value.to_str().ok());
 
     let signature_input = header("signature-input").ok_or("Missing Signature-Input header.")?;
@@ -218,17 +228,27 @@ pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> R
         return Err("The signature must cover \"content-digest\" when the request has a body.".to_string());
     }
 
-    let row: Option<(Device, Accounts)> = device::table
-    .inner_join(accounts::table.on(accounts::id.eq(device::account_id)))
-    .filter(device::id.eq(&parsed.keyid))
-    .select((device::all_columns, accounts::all_columns))
-    .first(db)
-    .optional()
-    .map_err(|e| format!("Database error: {}", e))?;
-    let (device, account) = row.ok_or("Unknown device (it may have been signed out).")?;
-    if account.is_suspended() {
-        return Err("This account is suspended.".to_string());
-    }
+    let (public_key, signer) = if let Some(crawler_id) = parsed.keyid.strip_prefix(CRAWLER_KEYID_PREFIX) {
+        let crawler = crate::CONFIG_VALUE.crawler.iter().find(|crawler| crawler.id == crawler_id)
+            .ok_or("Unknown crawler (it isn't a [[crawler]] in the server's config).")?;
+        (crawler.public_key.clone(), RequestSigner::Crawler(CrawlerAuthenticationOutput { crawler_id: crawler.id.clone() }))
+    } else {
+        let row: Option<(Device, Accounts)> = device::table
+        .inner_join(accounts::table.on(accounts::id.eq(device::account_id)))
+        .filter(device::id.eq(&parsed.keyid))
+        .select((device::all_columns, accounts::all_columns))
+        .first(db)
+        .optional()
+        .map_err(|e| format!("Database error: {}", e))?;
+        let (device, account) = row.ok_or("Unknown device (it may have been signed out).")?;
+        if account.is_suspended() {
+            return Err("This account is suspended.".to_string());
+        }
+        (device.public_key, RequestSigner::Device(RequestAuthenticationOutput {
+            account_id: device.account_id,
+            device_id: device.id
+        }))
+    };
 
     // HTTP/2 carries the authority in the URI, HTTP/1.1 in the Host header.
     let authority = parts.uri.authority().map(|authority| authority.as_str()).or(header("host")).ok_or("Missing Host header.")?;
@@ -240,12 +260,9 @@ pub fn verify_request(db: &mut MysqlConnection, parts: &Parts, body: &[u8]) -> R
         content_digest: header("content-digest"),
         body: Some(body),
     };
-    http_signature::verify_parsed(&parsed, &device.public_key, Some(&ctx), Some(SIGNATURE_MAX_AGE_SECS))?;
+    http_signature::verify_parsed(&parsed, &public_key, Some(&ctx), Some(SIGNATURE_MAX_AGE_SECS))?;
 
-    Ok(RequestAuthenticationOutput {
-        account_id: device.account_id,
-        device_id: device.id
-    })
+    Ok(signer)
 }
 
 #[cfg(test)]

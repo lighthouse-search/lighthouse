@@ -17,3 +17,6 @@ certificates
 /example/dev
 
 kubernetes/*
+
+# CI drops prebuilt server binaries here for server/Dockerfile (SERVER_BINARY=prebuilt).
+/server/dist

@@ -176,10 +176,6 @@ button:hover {
   pointer-events: none;
 }
 
-a {
-  text-decoration: none;
-}
-
 .noline {
   white-space: nowrap;
   overflow: hidden;

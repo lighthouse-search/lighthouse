@@ -31,5 +31,5 @@ export default function ProfilePic({ account, loading = false, href, style }: Pr
     </button>
   );
 
-  return href ? <Link href={href}>{content}</Link> : content;
+  return href ? <Link href={href} className="no-underline">{content}</Link> : content;
 }

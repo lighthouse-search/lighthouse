@@ -1,0 +1,168 @@
+# Lighthouse CLI
+
+Lighthouse ships as one binary, `lighthouse`. With no subcommand (or `serve`) it runs the API server; the other subcommands do a job and exit.
+
+```
+lighthouse [config=<path>] [<command>]
+```
+
+In development, run it through Cargo from `server/`: `cargo run -- config=../example/lighthouse-dev-config.toml <command>`.
+
+## Install
+
+CI publishes the binary to GitHub releases (Linux x86_64): `latest` follows `main`, `nightly` follows the `nightly` branch, and `v*` tags get their own release. The repository is private, so download with an authenticated `gh`:
+
+```
+sudo apt-get install -y libmariadb3 ca-certificates
+gh release download latest --repo lighthouse-search/lighthouse --pattern 'lighthouse-linux-x86_64.tar.gz*'
+sha256sum -c lighthouse-linux-x86_64.tar.gz.sha256
+sudo tar -xzf lighthouse-linux-x86_64.tar.gz -C /usr/local/bin lighthouse
+```
+
+It needs glibc 2.36+ (Debian 12+, Ubuntu 23.04+), the MariaDB/MySQL client library (`libmariadb3`) and OpenSSL 3, even for the crawler commands, because it's one binary. The server image (`ghcr.io/lighthouse-search/lighthouse`) contains the same build.
+
+## Config
+
+Commands that need the server's config (`serve`, `create-account`, `reset-password`, `crawler keygen`) read it from:
+
+- `config=<path>`, `--config <path>` or `--config=<path>`, or
+- the whole TOML in the `lighthouse_config` environment variable (Docker/Kubernetes).
+
+The `crawler` commands that run on a crawler VPS don't use the server config. They keep their own settings in the crawler directory (see [Crawler VPS files](#crawler-vps-files)).
+
+## Commands
+
+| Command | Runs on | What it does |
+| --- | --- | --- |
+| `serve` | server | Runs the API server (the default). |
+| `create-account <email>` | server | Creates an account. |
+| `reset-password <email>` | server | Sets a new password and signs the account out everywhere. |
+| `crawler keygen <id>` | server | Generates a crawler's keypair and adds its public key to the config. |
+| `crawler setup` | crawler VPS | Installs Docker, stores the crawler key, and starts the agent service. |
+| `crawler run` | crawler VPS | Runs the crawler agent in the foreground. |
+| `crawler start` / `stop` / `status` / `logs` | crawler VPS | Manages the agent's systemd service. |
+
+### `serve`
+
+```
+lighthouse config=lighthouse.toml
+```
+
+Listens on `LIGHTHOUSE_ADDRESS` (default `0.0.0.0:4459`; `lighthouse_port` is still honoured). It serves the frontend's static build from `LIGHTHOUSE_FRONTEND_DIR`, or from `frontend/` next to the binary in release builds.
+
+### `create-account <email>`
+
+```
+lighthouse config=lighthouse.toml create-account someone@example.com [--name "Someone"] [--generate]
+```
+
+Works even when signups are closed (`[access] allow_signup = false`). It prompts twice for the password without showing it. `--generate` creates a random password instead and prints it.
+
+Make target: `make create-account EMAIL=someone@example.com CONFIG=...`
+
+### `reset-password <email>`
+
+```
+lighthouse config=lighthouse.toml reset-password someone@example.com [--generate]
+```
+
+Sets a new password, prompted for or generated with `--generate`. It also signs the account out on every device.
+
+Make target: `make reset-password EMAIL=someone@example.com CONFIG=...`
+
+## Crawler commands
+
+Each crawler is a VPS. A Rust agent on the VPS claims URLs from the server's queue and starts a fresh, locked-down Docker container for each one. The container gets a short-lived crawl token signed by the VPS's private key, and that token only allows indexing pages on the URL's own site. See "How crawling works" in [docs/setup.md](../../../docs/setup.md).
+
+### `crawler keygen <id>` (on the server)
+
+```
+lighthouse config=lighthouse.toml crawler keygen vps-1 [--out vps-1.key]
+```
+
+- Generates an ed25519 keypair for the crawler `vps-1`. Ids may contain `A-Z a-z 0-9 - _ .`, up to 64 characters.
+- Writes the private key to `--out` (default `./<id>.key`), readable only by you. It never overwrites an existing file.
+- Appends the public key to the config file:
+
+  ```toml
+  [[crawler]]
+  id = "vps-1"
+  public_key = "…"
+  ```
+
+  It refuses if that id is already in the config. Without `config=<path>` (for example, when the config comes from `lighthouse_config`), it prints the entry for you to add yourself.
+
+Restart the server to pick up the new crawler. Copy the key file to the VPS, then delete it from the server. To revoke a crawler, remove its `[[crawler]]` entry and restart the server.
+
+### `crawler setup` (on the crawler VPS)
+
+```
+sudo lighthouse crawler setup --host https://lighthouse.example.com --id vps-1 --key-file vps-1.key
+```
+
+| Flag | Env | Default |
+| --- | --- | --- |
+| `--host` | `LIGHTHOUSE_HOST` | required (prompted for if interactive) |
+| `--id` | `CRAWLER_ID` | required (prompted for if interactive) |
+| `--key-file` | `LIGHTHOUSE_CRAWLER_KEY` (the key itself) | the key already installed, otherwise a hidden prompt |
+| `--concurrency` | `CRAWLER_CONCURRENCY` | 3 |
+| `--interval` | `CRAWLER_INTERVAL` | 15 seconds |
+| `--image` | `CRAWLER_IMAGE` | `ghcr.io/lighthouse-search/lighthouse-crawler:latest` |
+
+Setup does the following:
+
+1. Installs Docker Engine and the Compose plugin on Debian/Ubuntu. On other systems, install Docker yourself first.
+2. Re-runs itself under `sudo` if it isn't already root.
+3. Writes the settings to `.env` and the key to `crawler.key` in the crawler directory, then prints the public key so you can check it matches the server's config.
+4. Takes down the old Docker Compose crawler, if an earlier version installed one.
+5. Pulls the crawler image.
+6. Installs and starts the `lighthouse-crawler` systemd service.
+
+It's safe to run again; settings you don't pass are kept. The service is Linux-only. On other systems setup stops after configuring, and you start the agent with `crawler run`.
+
+### `crawler run`
+
+```
+lighthouse crawler run
+```
+
+Runs the agent in the foreground. This is what the systemd service runs. The agent:
+
+- Claims jobs from `/api/native-v1/crawler/queue`, signing each request with the crawler key (keyid `crawler:<id>`).
+- Starts each job in a new container on the isolated `lighthouse-crawl` network. The container is read-only, has every Linux capability dropped, is limited to 1 CPU and 1 GiB, and is removed when it exits.
+- Kills a container that runs longer than `CRAWLER_TIMEOUT`.
+- On Linux, applies firewall rules before every job so containers can only reach the public internet and the Lighthouse server. If the rules can't be applied, it doesn't start any containers.
+- On Ctrl-C or SIGTERM, removes its containers and exits.
+
+It must run as root on Linux, because it manages iptables.
+
+### `crawler start` / `stop` / `status` / `logs`
+
+Manage the `lighthouse-crawler` systemd service (Linux only):
+
+- `start` restarts the service. Use it after editing `.env`.
+- `stop` stops it, which also removes its containers.
+- `status` shows `systemctl status`.
+- `logs` follows the journal. Each container's output is prefixed with `[job <id>]`.
+
+### Crawler VPS files
+
+The crawler directory is `/etc/lighthouse/crawler` when running as root on Linux. Otherwise it's `$XDG_CONFIG_HOME/lighthouse/crawler`, `~/.config/lighthouse/crawler`, or `%APPDATA%\lighthouse\crawler` on Windows. Override it with `LIGHTHOUSE_CRAWLER_DIR`.
+
+| File | Contents |
+| --- | --- |
+| `.env` | `LIGHTHOUSE_HOST`, `CRAWLER_ID`, `CRAWLER_CONCURRENCY`, `CRAWLER_INTERVAL`, `CRAWLER_TIMEOUT` (seconds, default 120), `CRAWLER_IMAGE` |
+| `crawler.key` | The crawler's private key (base64 ed25519 seed), readable only by root. |
+
+## Code
+
+| File | Contents |
+| --- | --- |
+| [mod.rs](mod.rs) | The clap command definitions. |
+| [account.rs](account.rs) | `create-account` and `reset-password`. |
+| [crawler.rs](crawler.rs) | `crawler keygen`, `setup`, and the service commands. |
+| [crawler_agent.rs](crawler_agent.rs) | `crawler run`: claiming jobs, minting tokens, running containers. |
+| [crawler_network.rs](crawler_network.rs) | The isolated container network and its firewall rules. |
+| [system.rs](system.rs) | Running commands, installing Docker, getting root. |
+
+Crawl tokens and crawler keys are in [globals/crawl_token.rs](../globals/crawl_token.rs). The request signing is in [globals/http_signature.rs](../globals/http_signature.rs).

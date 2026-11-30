@@ -10,7 +10,10 @@ use serde_json::Value;
 pub struct Config {
     pub database: Option<ConfigDatabase>,
     pub smtp: Option<ConfigSmtp>,
-    pub access: Option<ConfigAccess>
+    pub access: Option<ConfigAccess>,
+    // [[crawler]] entries, one per crawler VPS (added by `lighthouse crawler keygen`).
+    #[serde(default)]
+    pub crawler: Vec<ConfigCrawler>
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -54,6 +57,14 @@ pub struct ConfigAccess {
     pub require_signin: bool,
     #[serde(default = "default_true")]
     pub allow_signup: bool,
+}
+
+// A crawler VPS allowed to claim crawl jobs and hand out crawl tokens, see globals/crawl_token.rs. It signs with the
+// private half of public_key (a raw 32-byte ed25519 key, base64).
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConfigCrawler {
+    pub id: String,
+    pub public_key: String,
 }
 
 fn default_true() -> bool {
@@ -102,6 +113,12 @@ pub struct Headers {
 pub struct RequestAuthenticationOutput {
     pub account_id: String,
     pub device_id: String
+}
+
+// A request signed by a crawler VPS's key (keyid "crawler:<id>"). See globals/auth.rs.
+#[derive(Clone, Debug)]
+pub struct CrawlerAuthenticationOutput {
+    pub crawler_id: String
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Queryable, Insertable, Selectable, QueryableByName, Identifiable)]

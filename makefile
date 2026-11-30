@@ -30,13 +30,13 @@ dev: ## Run the API server and frontend together (Ctrl-C stops both)
 		./make/scripts/dev.sh
 
 dev-server: ## Run only the Rust API server (on API_PORT)
-	cd server && LIGHTHOUSE_ADDRESS=0.0.0.0:$(API_PORT) cargo run -- --config $(CONFIG)
+	cd server && LIGHTHOUSE_ADDRESS=0.0.0.0:$(API_PORT) cargo run -- config=$(CONFIG)
 
 dev-frontend: ## Run only the Next.js frontend (pointed at API_ENDPOINT)
 	cd $(FRONTEND_DIR) && NEXT_PUBLIC_api_endpoint="$(API_ENDPOINT)" npm run dev
 
 create-account: ## Create an account: make create-account EMAIL=you@example.com
-	cd server && cargo run -- --config $(CONFIG) create-account $(EMAIL)
+	cd server && cargo run -- config=$(CONFIG) create-account $(EMAIL)
 
 reset-password: ## Set a new password: make reset-password EMAIL=you@example.com
-	cd server && cargo run -- --config $(CONFIG) reset-password $(EMAIL)
+	cd server && cargo run -- config=$(CONFIG) reset-password $(EMAIL)

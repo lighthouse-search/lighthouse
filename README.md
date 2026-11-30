@@ -40,4 +40,4 @@ Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
 - Remove (some) left-over Coastguard code.
 - General code and comment clean-up.
 - Admin permissions: the admin and account list APIs are open to any signed-in account.
-- Authenticate the crawler's requests to the crawler APIs.
+- Mark crawl jobs that fail (or whose container times out) as failed, instead of leaving them `crawling`.

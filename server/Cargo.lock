@@ -1270,6 +1270,7 @@ dependencies = [
  "once_cell",
  "opensearch",
  "rand",
+ "reqwest",
  "rpassword",
  "serde",
  "serde_json",

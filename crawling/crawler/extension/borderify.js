@@ -1,3 +1,8 @@
+// Filled in per crawl by firefox-agent/index.py: the Lighthouse server, and the crawl token that lets this page's
+// site (and only it) be indexed. The local values are for development.
+const LIGHTHOUSE_HOST = "__LIGHTHOUSE_HOST__";
+const LIGHTHOUSE_CRAWL_TOKEN = "__LIGHTHOUSE_CRAWL_TOKEN__";
+
 async function get_page_urls(text) {
     const url_regex = /(?:(?:https?):\/\/)[\w/\-?=%.]+\.[\w/\-?=%.]+/g;
     const text_array = text.match(url_regex);
@@ -84,10 +89,11 @@ window.onload = function() {
         // console.log("test ", document.querySelectorAll('main'));
 
         const urls = await get_page_urls(document.body.textContent);
-        const response = await fetch("http://127.0.0.1:4459/api/native-v1/crawler/index", {
+        const response = await fetch(LIGHTHOUSE_HOST + "/api/native-v1/crawler/index", {
             method: "POST",
             headers: {
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                "Authorization": "Crawler " + LIGHTHOUSE_CRAWL_TOKEN
             },
             body: JSON.stringify({
                 actions: [

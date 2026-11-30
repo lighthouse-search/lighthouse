@@ -1,29 +1,47 @@
 from selenium import webdriver
+import json
 import os
-import requests
+from urllib.parse import urlsplit
 
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
 
-host = os.getenv("lighthouse_host", "http://lighthouse-service.production.svc.cluster.local")
+# One container crawls one URL. The crawler agent on the VPS (`lighthouse
+# crawler run`) claims the job from the queue and starts this container with
+# the URL and a crawl token signed by the VPS's key. The token only lets us
+# index pages on this URL's site, so if a page compromises the container it can
+# only affect its own site's results, and the container is thrown away after.
+host = os.environ["lighthouse_host"].rstrip("/")
+url = os.environ["LIGHTHOUSE_CRAWL_URL"]
+token = os.environ["LIGHTHOUSE_CRAWL_TOKEN"]
 extension_dir = os.getenv(
     "EXTENSION_DIR",
     os.path.join(os.path.dirname(__file__), "..", "extension"),
 )
 
-# Ask the crawl queue API for the next URL to crawl. The server reads it from
-# SQL and atomically claims it for this node, so it won't be handed to another.
-resp = requests.get(host + "/api/native-v1/crawler/queue", timeout=10)
-resp.raise_for_status()
-queue = resp.json().get("data", [])
+# Match patterns can't hold a port, so this is just the hostname.
+hostname = urlsplit(url).hostname
+if not hostname:
+    raise SystemExit(f"Not a crawlable URL: {url}")
 
-if not queue:
-    print("Crawl queue empty, nothing to do.")
-    raise SystemExit(0)
+# Point the extension at this job: its content script only runs on this site,
+# and posts back to the Lighthouse server with the token.
+manifest_path = os.path.join(extension_dir, "manifest.json")
+with open(manifest_path) as f:
+    manifest = json.load(f)
+manifest["host_permissions"] = [f"*://{hostname}/*", host + "/*"]
+manifest["content_scripts"][0]["matches"] = [f"*://{hostname}/*"]
+with open(manifest_path, "w") as f:
+    json.dump(manifest, f)
 
-job = queue[0]
-url = job["url"]
+script_path = os.path.join(extension_dir, "borderify.js")
+with open(script_path) as f:
+    script = f.read()
+script = script.replace('"__LIGHTHOUSE_HOST__"', json.dumps(host))
+script = script.replace('"__LIGHTHOUSE_CRAWL_TOKEN__"', json.dumps(token))
+with open(script_path, "w") as f:
+    f.write(script)
+
 print(f"Crawling... {url}")
 
 # Selenium 4 manages a per-session profile under TMPDIR (a tmpfs emptyDir in
@@ -33,11 +51,12 @@ options.add_argument("-headless")
 options.set_preference("general.useragent.override", "LighthouseBot/1.0")
 
 driver = webdriver.Firefox(options=options)
-driver.implicitly_wait(0.5)
-driver.install_addon(extension_dir, temporary=True)
-driver.get(url)
-title = driver.title
-# The content script (borderify.js) navigates to about:blank after POSTing
-# discovered URLs back — that's our signal that the page is done.
-WebDriverWait(driver, 30).until(lambda d: d.current_url == "about:blank")
-driver.quit()
+try:
+    driver.implicitly_wait(0.5)
+    driver.install_addon(extension_dir, temporary=True)
+    driver.get(url)
+    # The content script (borderify.js) navigates to about:blank after POSTing
+    # the page back — that's our signal that the page is done.
+    WebDriverWait(driver, 30).until(lambda d: d.current_url == "about:blank")
+finally:
+    driver.quit()

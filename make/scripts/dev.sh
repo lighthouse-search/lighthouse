@@ -20,7 +20,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "Starting API server on port ${API_PORT}..."
-( cd server && LIGHTHOUSE_ADDRESS="0.0.0.0:${API_PORT}" cargo run -- --config "${CONFIG}" ) &
+( cd server && LIGHTHOUSE_ADDRESS="0.0.0.0:${API_PORT}" cargo run -- config="${CONFIG}" ) &
 pids+=("$!")
 
 echo "Starting frontend (API endpoint: ${API_ENDPOINT})..."

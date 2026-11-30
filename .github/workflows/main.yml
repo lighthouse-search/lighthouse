@@ -1,4 +1,4 @@
-name: Build and push to Docker packages
+name: Build, release and push to Docker packages
 
 # Controls when the action will run.
 on:
@@ -8,43 +8,97 @@ on:
     branches:
       - main
       - nightly
+    # Version tags (e.g. v1.2.0) get a release of their own.
+    tags:
+      - 'v*'
     paths:
       - 'Dockerfile'
       - 'src/**'
       - '.github/workflows/**'
       - '**'
 
+permissions:
+  contents: write   # GitHub releases
+  packages: write   # ghcr.io images
+
+# Where builds go: main is the rolling `latest` release and the `latest` image tag, nightly the rolling `nightly`
+# prerelease and the `nightly-latest` tag, and a version tag a release and image tag of that name.
+env:
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.ref_name == 'main' && 'latest' || github.ref_name) }}
+  IMAGE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.ref_name == 'main' && 'latest' || format('{0}-latest', github.ref_name)) }}
+
 jobs:
-  build:
+  # The server binary, built once: it's published to releases (for the CLI) and copied into the server image as is.
+  # Built in the same Debian bookworm image as server/Dockerfile's source build, so it runs on Debian 12+ and Ubuntu
+  # 23.04+, and in the image. amd64-only for now.
+  server-binary:
     runs-on: ubuntu-latest
-
-    # Build the server and the (isolated) crawler image in parallel. Each
-    # entry produces its own ghcr.io tag; the crawler image is what
-    # kubernetes/30-lighthouse.yaml references as
-    # `ghcr.io/lighthouse-search/lighthouse-crawler:latest`.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # amd64-only for now: building the Rust server under QEMU emulation
-          # for arm64 would make every build far slower.
-          - name: server
-            image: ghcr.io/${{ github.repository }}
-            dockerfile: ./server/Dockerfile
-            platforms: linux/amd64
-          # The crawler is cleanly portable — published as a multi-arch manifest
-          # so it pulls on amd64 and arm64 hosts alike.
-          - name: crawler
-            image: ghcr.io/${{ github.repository }}-crawler
-            dockerfile: ./crawling/crawler/firefox-agent/Dockerfile
-            platforms: linux/amd64,linux/arm64
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
+    container: rust:bookworm
     steps:
+    - name: Checkout
+      uses: actions/checkout@v4
 
-    # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it.
-    - name: Checkout master
-      uses: actions/checkout@main
+    - name: Install build dependencies
+      run: apt-get update && apt-get install -y --no-install-recommends default-libmysqlclient-dev pkg-config
+
+    - name: Cache cargo
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: server
+
+    - name: Build
+      working-directory: server
+      run: cargo build --release --locked
+
+    - name: Upload binary
+      uses: actions/upload-artifact@v4
+      with:
+        name: lighthouse-linux-amd64
+        path: server/target/release/lighthouse
+        if-no-files-found: error
+        retention-days: 7
+
+  server-image:
+    needs: server-binary
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    # Where server/Dockerfile's server-prebuilt stage looks for it.
+    - name: Download binary
+      uses: actions/download-artifact@v4
+      with:
+        name: lighthouse-linux-amd64
+        path: server/dist/linux-amd64
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to GitHub Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build and push Docker image (server)
+      uses: docker/build-push-action@v6
+      with:
+        file: ./server/Dockerfile
+        context: ./
+        platforms: linux/amd64
+        build-args: SERVER_BINARY=prebuilt
+        push: true
+        tags: ghcr.io/${{ github.repository }}:${{ env.IMAGE_TAG }}
+
+  # The isolated crawl container that crawler VPSs run (`lighthouse crawler setup` pulls it). Cleanly portable, so
+  # it's published as a multi-arch manifest that pulls on amd64 and arm64 hosts alike.
+  crawler-image:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
 
     # Enables building arm64 images on the amd64 runner via emulation.
     - name: Set up QEMU
@@ -60,16 +114,66 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: downcase REPO
-      run: |
-        echo "REPO=${GITHUB_REPOSITORY,,}" >>${GITHUB_ENV}
-
-    - name: Build and push Docker image (${{ matrix.name }})
+    - name: Build and push Docker image (crawler)
       uses: docker/build-push-action@v6
       with:
-        file: ${{ matrix.dockerfile }}
+        file: ./crawling/crawler/firefox-agent/Dockerfile
         context: ./
-        platforms: ${{ matrix.platforms }}
+        platforms: linux/amd64,linux/arm64
         push: true
-        tags: |
-          ${{ matrix.image }}:${{ github.ref_name == 'main' && 'latest' || format('{0}-latest', github.ref_name) }}
+        tags: ghcr.io/${{ github.repository }}-crawler:${{ env.IMAGE_TAG }}
+
+  release:
+    needs: server-binary
+    runs-on: ubuntu-latest
+    # Rolling releases are deleted and recreated, so two pushes mustn't do it at once.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+    - name: Download binary
+      uses: actions/download-artifact@v4
+      with:
+        name: lighthouse-linux-amd64
+        path: dist
+
+    # A tarball keeps the executable bit, which the artifact lost.
+    - name: Package
+      working-directory: dist
+      run: |
+        chmod +x lighthouse
+        tar -czf lighthouse-linux-x86_64.tar.gz lighthouse
+        sha256sum lighthouse-linux-x86_64.tar.gz > lighthouse-linux-x86_64.tar.gz.sha256
+
+    - name: Publish release
+      working-directory: dist
+      run: |
+        cat > notes.md <<EOF
+        The \`lighthouse\` binary (server and CLI) for Linux x86_64, built from ${GITHUB_SHA}.
+
+        Needs glibc 2.36+ (Debian 12+, Ubuntu 23.04+), the MariaDB/MySQL client library and OpenSSL 3:
+
+        \`\`\`
+        sudo apt-get install -y libmariadb3 ca-certificates
+        gh release download ${RELEASE_TAG} --repo ${GH_REPO} --pattern 'lighthouse-linux-x86_64.tar.gz*'
+        sha256sum -c lighthouse-linux-x86_64.tar.gz.sha256
+        sudo tar -xzf lighthouse-linux-x86_64.tar.gz -C /usr/local/bin lighthouse
+        lighthouse --help
+        \`\`\`
+
+        Commands are documented in server/src/cli/README.md.
+        EOF
+
+        assets="lighthouse-linux-x86_64.tar.gz lighthouse-linux-x86_64.tar.gz.sha256"
+        if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+          gh release create "${RELEASE_TAG}" $assets --verify-tag --title "${RELEASE_TAG}" --notes-file notes.md
+        else
+          # Rolling release: replace it (and move its tag) to this commit.
+          gh release delete "${RELEASE_TAG}" --cleanup-tag --yes || true
+          flags="--latest"
+          [ "${RELEASE_TAG}" = "latest" ] || flags="--prerelease --latest=false"
+          gh release create "${RELEASE_TAG}" $assets --target "${GITHUB_SHA}" --title "${RELEASE_TAG} ($(echo ${GITHUB_SHA} | cut -c1-7))" --notes-file notes.md $flags
+        fi

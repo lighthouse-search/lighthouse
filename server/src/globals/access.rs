@@ -2,7 +2,8 @@
 //
 //   [access]
 //   require_signin = false   # true: searching (and every other API) only for signed-in people. Signing in, signing
-//                            #       up, resetting a password and the crawler endpoints stay open.
+//                            #       up, resetting a password and the crawler endpoints (which have their own
+//                            #       authentication) stay open.
 //   allow_signup = true      # false: no new accounts from the signup page (create them with the CLI: create-account).
 
 use axum::body::Body;
@@ -27,7 +28,7 @@ pub fn allow_signup() -> bool {
 }
 
 // Open even when sign-in is required: the frontend itself (so the sign-in page loads), what you need to sign in (or
-// join), the instance settings, and the crawler, which doesn't sign its requests.
+// join), the instance settings, and the crawler endpoints, which check crawler keys and crawl tokens themselves.
 fn open_path(path: &str) -> bool {
     !path.starts_with("/api/")
         || path.starts_with("/api/native-v1/auth/")
@@ -62,7 +63,8 @@ pub async fn authentication(request: Request, next: Next) -> Response {
             }
         };
         match verified {
-            Ok(output) => { parts.extensions.insert(output); },
+            Ok(crate::globals::auth::RequestSigner::Device(output)) => { parts.extensions.insert(output); },
+            Ok(crate::globals::auth::RequestSigner::Crawler(output)) => { parts.extensions.insert(output); },
             Err(message) => {
                 return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({
                     "error": true,

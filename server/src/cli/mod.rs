@@ -1,16 +1,20 @@
 //! Command-line interface for the single `lighthouse` binary.
 //!
-//! With no subcommand (or `serve`) it runs the API server. `crawler` shells out
-//! to Docker and never touches the server's runtime, so it's cheap to run
-//! anywhere. The account commands use the same config and database as the
-//! server, e.g.:
+//! With no subcommand (or `serve`) it runs the API server. `crawler` manages
+//! crawler keys (`keygen`, which edits the config file) and runs crawler VPSs,
+//! which shell out to Docker and never touch the server's runtime. The account
+//! commands use the same config and database as the server, e.g.:
 //!
-//!   cargo run -- --config ../example/lighthouse-dev-config.toml create-account someone@example.com
+//!   cargo run -- config=../example/lighthouse-dev-config.toml create-account someone@example.com
+//!
+//! `config=<path>` is rewritten to `--config=<path>` before clap sees it (`args()` in main.rs).
 
 use clap::{Parser, Subcommand};
 
 pub mod account;
 pub mod crawler;
+mod crawler_agent;
+mod crawler_network;
 mod system;
 
 #[derive(Parser)]
@@ -32,7 +36,7 @@ pub struct Cli {
 pub enum Command {
     /// Run the Lighthouse API server (the default when no subcommand is given).
     Serve,
-    /// Set up and manage the page crawler.
+    /// Crawler keys, and setting up and running crawler VPSs.
     Crawler(crawler::CrawlerArgs),
     /// Create an account (works with signups closed: [access] allow_signup = false).
     CreateAccount(account::CreateAccountArgs),

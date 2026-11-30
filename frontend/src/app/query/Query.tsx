@@ -87,7 +87,7 @@ function QueryResults() {
     content = (
       <Message title="Sign in to search">
         <p className="text-sm leading-relaxed text-neutral-500">This Lighthouse instance is only available to signed-in accounts.</p>
-        <Link href={signInHref()} className="mt-1 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:brightness-125">Sign in</Link>
+        <Link href={signInHref()} className="mt-1 rounded-md bg-neutral-900 px-4 no-underline py-2 text-sm font-semibold text-white hover:brightness-125">Sign in</Link>
       </Message>
     );
   } else if (view.state === "error") {

@@ -13,7 +13,8 @@ export default function SignIn() {
   const [signupHref, setSignupHref] = useState("/signup");
 
   useEffect(() => {
-    api().instance.get().then((instance) => setAllowSignup(instance.allow_signup)).catch(() => {});
+    // Signups are open unless the server says otherwise (its default too), so an unreachable /instance still offers the link.
+    api().instance.get().then((instance) => setAllowSignup(instance.allow_signup)).catch(() => setAllowSignup(true));
     setSignupHref(`/signup${window.location.search}`);
   }, []);
 

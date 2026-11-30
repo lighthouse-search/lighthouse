@@ -36,8 +36,10 @@ sha2 = "0.11.2"
 base64 = "0.23.1"
 # RFC 9421 HTTP Message Signatures from enrolled devices (src/globals/http_signature.rs).
 ed25519-dalek = "3.0.0"
-# Hidden password prompt for the CLI (src/cli/account.rs).
+# Hidden password prompt for the CLI (src/cli/account.rs, and the crawler key in src/cli/crawler.rs).
 rpassword = "7.5.5"
+# The crawler agent's HTTP client (src/cli/crawler_agent.rs). Same version and TLS backend opensearch already uses.
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json"] }
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }

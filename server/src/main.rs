@@ -23,6 +23,7 @@ pub mod globals {
     pub mod access;
     pub mod auth;
     pub mod crawl_queue;
+    pub mod crawl_token;
     pub mod environment_variables;
     pub mod http_signature;
     pub mod search;
@@ -65,11 +66,21 @@ pub static CONFIG_VALUE: Lazy<Config> = Lazy::new(|| {
     get_config().expect("Failed to get config")
 });
 
-// `--config <path>` (or `--config=<path>`) on the command line, e.g.
-//   cargo run -- --config ../example/lighthouse-dev-config.toml
+// The command-line arguments with `config=<path>` (Sydney's style) spelled as `--config=<path>`, which clap understands.
+fn args() -> Vec<String> {
+    env::args()
+        .map(|arg| match arg.strip_prefix("config=") {
+            Some(path) => format!("--config={}", path),
+            None => arg,
+        })
+        .collect()
+}
+
+// `config=<path>`, `--config <path>` or `--config=<path>` on the command line, e.g.
+//   cargo run -- config=../example/lighthouse-dev-config.toml
 // Read straight from the arguments because the config is loaded lazily, possibly before clap has run.
 fn config_path_arg() -> Option<String> {
-    let mut args = env::args().skip(1);
+    let mut args = args().into_iter().skip(1);
     while let Some(arg) = args.next() {
         if let Some(path) = arg.strip_prefix("--config=") {
             return Some(path.to_string());
@@ -90,7 +101,7 @@ fn get_config() -> Result<Config, Box<dyn Error>> {
         println!("Using config from the lighthouse_config environment variable");
         val
     } else {
-        return Err("No config: pass --config <path> (e.g. cargo run -- --config ../example/lighthouse-dev-config.toml) or set the \"lighthouse_config\" environment variable".into());
+        return Err("No config: pass config=<path> (e.g. cargo run -- config=../example/lighthouse-dev-config.toml) or set the \"lighthouse_config\" environment variable".into());
     };
 
     let config: Config = toml::from_str(&config_value)?;
@@ -100,13 +111,13 @@ fn get_config() -> Result<Config, Box<dyn Error>> {
 
 fn main() {
     // No subcommand (or `serve`) boots the API server. The other commands run instead of it and exit.
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(args());
     let result = match cli.command {
         None | Some(Command::Serve) => {
             serve();
             Ok(())
         },
-        Some(Command::Crawler(args)) => cli::crawler::run(args),
+        Some(Command::Crawler(args)) => cli::crawler::run(args, cli.config.as_deref()),
         Some(Command::CreateAccount(args)) => cli::account::create(args),
         Some(Command::ResetPassword(args)) => cli::account::reset_password(args),
     };
@@ -170,5 +181,14 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for RequestAuthenticationOutput
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Option<Self>, Self::Rejection> {
         Ok(parts.extensions.get::<RequestAuthenticationOutput>().cloned())
+    }
+}
+
+// The crawler VPS behind a request signed with a [[crawler]] key (globals/auth.rs). Only the crawler endpoints take it.
+impl<S: Send + Sync> FromRequestParts<S> for CrawlerAuthenticationOutput {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        parts.extensions.get::<CrawlerAuthenticationOutput>().cloned().ok_or(ApiError::unauthorized())
     }
 }
