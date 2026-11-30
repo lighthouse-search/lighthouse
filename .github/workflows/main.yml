@@ -21,10 +21,13 @@ permissions:
   contents: write   # GitHub releases
   packages: write   # ghcr.io images
 
-# Where builds go: main is the rolling `latest` release and the `latest` image tag, nightly the rolling `nightly`
-# prerelease and the `nightly-latest` tag, and a version tag a release and image tag of that name.
+# Where builds go. Images: main is the `latest` tag, nightly `nightly-latest`, a version tag that tag. Releases are
+# immutable in this repository, so a release's tag can never be reused (even once it's deleted) and there can't be
+# a rolling `latest` release: each main/nightly build gets a release of its own (main-<run>.<attempt>, which a
+# re-run doesn't clash with), and the newest main build is marked GitHub's "Latest" release. A version tag gets a
+# release of that name.
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.ref_name == 'main' && 'latest' || github.ref_name) }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('{0}-{1}.{2}', github.ref_name, github.run_number, github.run_attempt) }}
   IMAGE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.ref_name == 'main' && 'latest' || format('{0}-latest', github.ref_name)) }}
 
 jobs:
@@ -126,7 +129,7 @@ jobs:
   release:
     needs: server-binary
     runs-on: ubuntu-latest
-    # Rolling releases are deleted and recreated, so two pushes mustn't do it at once.
+    # So releases are created in push order, and the newest main build ends up "Latest".
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
@@ -171,9 +174,8 @@ jobs:
         if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
           gh release create "${RELEASE_TAG}" $assets --verify-tag --title "${RELEASE_TAG}" --notes-file notes.md
         else
-          # Rolling release: replace it (and move its tag) to this commit.
-          gh release delete "${RELEASE_TAG}" --cleanup-tag --yes || true
+          # main builds become "Latest"; anything else (nightly) is a prerelease.
           flags="--latest"
-          [ "${RELEASE_TAG}" = "latest" ] || flags="--prerelease --latest=false"
+          [ "${GITHUB_REF_NAME}" = "main" ] || flags="--prerelease --latest=false"
           gh release create "${RELEASE_TAG}" $assets --target "${GITHUB_SHA}" --title "${RELEASE_TAG} ($(echo ${GITHUB_SHA} | cut -c1-7))" --notes-file notes.md $flags
         fi

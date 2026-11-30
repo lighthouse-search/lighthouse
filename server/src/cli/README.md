@@ -10,11 +10,11 @@ In development, run it through Cargo from `server/`: `cargo run -- config=../exa
 
 ## Install
 
-CI publishes the binary to GitHub releases (Linux x86_64): `latest` follows `main`, `nightly` follows the `nightly` branch, and `v*` tags get their own release. The repository is private, so download with an authenticated `gh`:
+CI publishes the binary to GitHub releases (Linux x86_64). Releases are immutable, so every build gets its own: `main-<run>.<attempt>` for each push to `main` (the newest is marked "Latest"), `nightly-<run>.<attempt>` prereleases for the `nightly` branch, and a release per `v*` tag. Without a tag, `gh release download` fetches the "Latest" one. The repository is private, so download with an authenticated `gh`:
 
 ```
 sudo apt-get install -y libmariadb3 ca-certificates
-gh release download latest --repo lighthouse-search/lighthouse --pattern 'lighthouse-linux-x86_64.tar.gz*'
+gh release download --repo lighthouse-search/lighthouse --pattern 'lighthouse-linux-x86_64.tar.gz*'
 sha256sum -c lighthouse-linux-x86_64.tar.gz.sha256
 sudo tar -xzf lighthouse-linux-x86_64.tar.gz -C /usr/local/bin lighthouse
 ```
