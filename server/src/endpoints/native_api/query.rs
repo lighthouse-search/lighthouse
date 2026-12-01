@@ -28,15 +28,15 @@ pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
     
     let query_unwrapped = query.unwrap();
 
-    // Title matches count most, then the text, then the URL; a word that's part of the site's domain matches too,
-    // below all of those (see domain_label_queries).
+    // A page on the site the search names comes first (see domain_queries), then title matches, then the text, then
+    // the URL.
     let mut matches: Vec<Value> = vec![
         // { "wildcard": { "content.title": format!("*{}*", query_unwrapped.clone()) } },
         json!({ "match": { "content.title": { "query": query_unwrapped.clone(), "boost": 3.0 } } }),
         json!({ "match_phrase": { "content.text": { "query": query_unwrapped.clone(), "boost": 2.0 } } }),
         json!({ "match_phrase": { "url": query_unwrapped.clone() } }),
     ];
-    matches.extend(domain_label_queries(&query_unwrapped));
+    matches.extend(domain_queries(&query_unwrapped));
     let should: Vec<Value> = vec![
         json!({
             "bool": {
@@ -171,40 +171,77 @@ pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
     }))
 }
 
-// The score a domain match adds. Domain-only matches score a flat 0.5, below any real title or text match.
-const DOMAIN_MATCH_BOOST: f64 = 0.5;
+// The scores domain matches add. Both are constant (unlike the title and text matches' relevance scores) and higher
+// than a title or text match normally scores, so pages on the site being searched for come first; they add to the
+// other matches, so among them, ones that also mention the search come first.
+const DOMAIN_MATCH_BOOST: f64 = 20.0;
+const DOMAIN_LABEL_MATCH_BOOST: f64 = 10.0;
 
-// Matches search words against the labels of a page's hostname, so "idunno" finds idunno.org and www.idunno.org (but
-// not idunnoX.org). The URL and host are indexed with the standard analyzer, which keeps "idunno.org" as one token,
-// so a plain match needs the whole domain; this matches labels in host.keyword (the host as indexed, untokenised)
-// instead, so pages already in the index match without being crawled again. Only words that can be hostname labels
-// (letters, digits and '-') are used, which also keeps them safe to put in the regular expression.
-fn domain_label_queries(query: &str) -> Vec<Value> {
+// Matches the search against pages' hostnames:
+//   - a search that is a domain ("example.com", or "https://example.com/") matches that site and its subdomains;
+//   - each word matches a hostname label before the last one, so "idunno" finds idunno.org and www.idunno.org but
+//     not idunnoX.org, and "com" doesn't match every .com site.
+// The URL and host are indexed with the standard analyzer, which keeps "idunno.org" as one token, so this uses
+// regular expressions on host.keyword (the host as indexed, untokenised), which also works for pages already in the
+// index. Only hostname characters (letters, digits, '-' and '.') make it in, which keeps them safe in a regex.
+fn domain_queries(query: &str) -> Vec<Value> {
+    let regexp = |value: String, boost: f64| json!({
+        "regexp": { "host.keyword": { "value": value, "case_insensitive": true, "boost": boost } }
+    });
+    let is_label = |label: &str| {
+        !label.is_empty() && label.len() <= 63 && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && !label.starts_with('-') && !label.ends_with('-')
+    };
+
+    let mut queries = Vec::new();
+
+    // The whole search as a domain, without a scheme, path or trailing dot.
+    let domain = query.trim().to_lowercase();
+    let domain = domain.strip_prefix("https://").or(domain.strip_prefix("http://")).unwrap_or(&domain);
+    let domain = domain.split(['/', '?', '#']).next().unwrap_or("").trim_end_matches('.');
+    let labels: Vec<&str> = domain.split('.').collect();
+    if labels.len() >= 2 && labels.iter().all(|label| is_label(label)) {
+        queries.push(regexp(format!("(.+\\.)?{}", labels.join("\\.")), DOMAIN_MATCH_BOOST));
+    }
+
+    // Each word as a label (not the last one, which is the TLD).
     let mut words: Vec<String> = query
         .split(|c: char| !(c.is_alphanumeric() || c == '-'))
         .map(|word| word.trim_matches('-').to_lowercase())
-        .filter(|word| word.len() >= 2 && word.len() <= 63 && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .filter(|word| word.len() >= 2 && is_label(word))
         .collect();
     words.dedup();
-    words.into_iter().take(8).map(|word| json!({
-        "regexp": {
-            "host.keyword": {
-                "value": format!("(.+\\.)?{word}(\\..+)?"),
-                "case_insensitive": true,
-                "boost": DOMAIN_MATCH_BOOST
-            }
-        }
-    })).collect()
+    for word in words.into_iter().take(8) {
+        queries.push(regexp(format!("(.+\\.)?{word}\\..+"), DOMAIN_LABEL_MATCH_BOOST));
+    }
+    queries
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn values(query: &str) -> Vec<(String, f64)> {
+        domain_queries(query).iter()
+            .map(|q| (q["regexp"]["host.keyword"]["value"].as_str().unwrap().to_string(), q["regexp"]["host.keyword"]["boost"].as_f64().unwrap()))
+            .collect()
+    }
+
     #[test]
-    fn domain_queries_use_hostname_label_words() {
-        let queries = domain_label_queries("Idunno blog, café! a ../evil.*");
-        let values: Vec<&str> = queries.iter().map(|q| q["regexp"]["host.keyword"]["value"].as_str().unwrap()).collect();
-        assert_eq!(values, vec![r"(.+\.)?idunno(\..+)?", r"(.+\.)?blog(\..+)?", r"(.+\.)?evil(\..+)?"]);
+    fn a_domain_search_matches_that_site_first() {
+        assert_eq!(values("Example.com"), vec![
+            (r"(.+\.)?example\.com".to_string(), DOMAIN_MATCH_BOOST),
+            (r"(.+\.)?example\..+".to_string(), DOMAIN_LABEL_MATCH_BOOST),
+            (r"(.+\.)?com\..+".to_string(), DOMAIN_LABEL_MATCH_BOOST),
+        ]);
+        assert_eq!(values("https://example.com/page?x=1")[0].0, r"(.+\.)?example\.com");
+    }
+
+    #[test]
+    fn words_match_labels_before_the_tld() {
+        assert_eq!(values("idunno"), vec![(r"(.+\.)?idunno\..+".to_string(), DOMAIN_LABEL_MATCH_BOOST)]);
+        // Nothing that isn't a hostname label gets into a regex.
+        let words: Vec<String> = values("blog, café! a ../evil.* x").into_iter().map(|(v, _)| v).collect();
+        assert_eq!(words, vec![r"(.+\.)?blog\..+", r"(.+\.)?evil\..+"]);
     }
 }

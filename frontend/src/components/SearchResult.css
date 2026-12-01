@@ -7,9 +7,8 @@
     min-width: 0;
 }
 
-/* Long URLs and unbroken words wrap instead of running off the side of the page. */
-.search_result_url,
-.search_result_title,
+/* Long unbroken words wrap instead of running off the side of the page. (The URL and title are cut to one line
+   instead.) */
 .search_result_description {
     overflow-wrap: anywhere;
 }

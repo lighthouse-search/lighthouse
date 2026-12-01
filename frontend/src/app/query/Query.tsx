@@ -12,6 +12,7 @@ import SearchResult from "@/components/SearchResult";
 import { api } from "@/lib/api";
 import { errorMessage, isUnauthorized } from "@/lib/errors";
 import { signInHref } from "@/lib/session";
+import BlueskyPosts from "../bluesky/BlueskyPosts";
 
 function QueryLayout({ children }: { children: ReactNode }) {
   return (
@@ -109,6 +110,7 @@ function QueryResults() {
   } else {
     content = (
       <div className="column row_gap_6">
+        {/* <BlueskyPosts/> */}
         {view.results.map((result, index) => <SearchResult key={`${result.url}-${index}`} result={result} />)}
       </div>
     );

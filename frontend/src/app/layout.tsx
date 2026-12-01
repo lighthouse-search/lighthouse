@@ -2,11 +2,16 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { Roboto } from "next/font/google";
 import DeveloperSettingsDialog from "@/components/DeveloperSettingsDialog";
+import { config as fontAwesomeConfig } from "@fortawesome/fontawesome-svg-core";
 
 // Every stylesheet in this app is global (plain CSS, not CSS Modules). Keeping
 // them in one list makes the cascade order explicit, instead of depending on
 // which component happened to be imported first.
 import "@/styles/global.css";
+// Font Awesome's icon styles, loaded with the page rather than injected by its script after it, which would show
+// the icons huge until then.
+import "@fortawesome/fontawesome-svg-core/styles.css";
+fontAwesomeConfig.autoAddCss = false;
 
 import "@/components/AppShell.css";
 import "@/components/DeveloperSettingsDialog.css";

@@ -15,7 +15,8 @@
     width: 100%;
     box-sizing: border-box;
     min-width: 0;
-    max-width: 800px;
+    /* max-width: 800px; */
+    max-width: 680px;
     padding: 2px;
 }
 
@@ -31,7 +32,7 @@
     align-items: center;
     column-gap: 8px;
     width: 100%;
-    max-width: 680px
+    /* max-width: 680px */
 }
 
 .query_search_bar_container .search_bar_input {
