@@ -12,12 +12,13 @@ import SearchResult from "@/components/SearchResult";
 import { api } from "@/lib/api";
 import { errorMessage, isUnauthorized } from "@/lib/errors";
 import { signInHref } from "@/lib/session";
-import BlueskyPosts from "../bluesky/BlueskyPosts";
+// Unused while <BlueskyPosts/> below is commented out (an unused import fails `next build`).
+// import BlueskyPosts from "../bluesky/BlueskyPosts";
 
 function QueryLayout({ children }: { children: ReactNode }) {
   return (
     <AppShell className="query_search_container">
-      <div className="search_row row align_items_unset column_gap_10 pl-8">
+      <div className="search_row row align_items_unset column_gap_10 md:pl-8">
         <div className="query_search_results_outer row_gap_6">
           {/* Stays at the top of the page's scroll area (just under the topbar) while the results scroll under it,
               covering them with the page background and fading out below so they don't end at a hard line. */}
