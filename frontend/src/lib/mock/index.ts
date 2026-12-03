@@ -18,9 +18,9 @@
 //
 // Signing in/up accepts any email and password and hands back a mock device.
 
-import type { QueryListResponse, SearchResult } from "@oracularhades/lighthouse";
+import type { QueryListResponse, QueryProfileResponse, SearchResult } from "@oracularhades/lighthouse";
 import type { Api } from "@/lib/api";
-import { account, results, type MockResult } from "./data";
+import { account, profiles, results, type MockResult } from "./data";
 
 const STORAGE_KEY = "mock_data";
 
@@ -189,6 +189,26 @@ async function query_list(query: string): Promise<QueryListResponse> {
     };
 }
 
+// Mirrors /query/profile: "kendrick lamar" and "rust" have one (see `profiles` in ./data).
+async function query_profile(query: string): Promise<QueryProfileResponse> {
+    const parsed = read_scenario(query);
+    await sleep(random_between(200, 500));
+
+    if (parsed.scenario == "error") {
+        throw new Error("Mock: simulated API failure (query contained mock:error).");
+    }
+
+    const key = parsed.query.toLowerCase().split(/\s+/).filter((word) => word.length > 0).join(" ");
+    return { ok: true, data: profiles[key] ?? null };
+}
+
+// Mirrors /query/profile/image with a placeholder, so mock mode doesn't contact Wikimedia either.
+async function query_profile_image(_url: string): Promise<Blob> {
+    await sleep(random_between(60, 200));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="330" height="200"><rect width="100%" height="100%" fill="#e5e5e5"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="12" fill="#737373">Mock image</text></svg>`;
+    return new Blob([svg], { type: "image/svg+xml" });
+}
+
 async function signed_in() {
     await sleep(random_between(200, 400));
     return { ok: true, account_id: account.id, device_id: "mock-device-0001" };
@@ -202,7 +222,9 @@ async function ok() {
 // Same surface as the real client (see `Api` in @/lib/api). Add to this as pages start using more endpoints.
 export const mock_client: Api = {
     query: {
-        list: query_list
+        list: query_list,
+        profile: query_profile,
+        profile_image: query_profile_image
     },
     account: {
         me: async () => {

@@ -71,6 +71,31 @@ export interface QueryListResponse {
   };
 }
 
+/** `Profile` in server/src/globals/wikipedia.rs: a Wikipedia article the search names. */
+export interface Profile {
+  title: string;
+  description: string | null;
+  /** The start of the article's first paragraph (up to three sentences), as plain text. */
+  extract: string | null;
+  /** On Wikimedia; load it through `query.profile_image()`, the server's proxy. */
+  image: string | null;
+  /** The Wikipedia article. */
+  url: string;
+  facts: { label: string; value: string }[];
+  /** When they were born, ms since the epoch (midnight UTC), if the day is known. */
+  born: number | null;
+  /** When they died, likewise; null if they're alive or the day isn't known. */
+  died: number | null;
+  /** Whether they've died (even if `died` is null because the day isn't known). */
+  dead: boolean;
+}
+
+/** `GET /query/profile` — null when the search doesn't name an article. */
+export interface QueryProfileResponse {
+  ok: boolean;
+  data: Profile | null;
+}
+
 export interface DataResponse<T> {
   ok: boolean;
   data: T;

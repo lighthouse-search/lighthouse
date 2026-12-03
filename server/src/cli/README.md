@@ -23,7 +23,7 @@ It needs glibc 2.36+ (Debian 12+, Ubuntu 23.04+), the MariaDB/MySQL client libra
 
 ## Config
 
-Commands that need the server's config (`serve`, `create-account`, `reset-password`, `crawler keygen`) read it from:
+Commands that need the server's config (`serve`, `create-account`, `reset-password`, `profiles`, `crawler keygen`) read it from:
 
 - `config=<path>`, `--config <path>` or `--config=<path>`, or
 - the whole TOML in the `lighthouse_config` environment variable (Docker/Kubernetes).
@@ -38,6 +38,7 @@ The `crawler` commands that run on a crawler VPS don't use the server config. Th
 | `create-account <email>` | server | Creates an account. |
 | `reset-password <email>` | server | Sets a new password and signs the account out everywhere. |
 | `crawl <url>...` | server | Adds URLs to the crawl queue. |
+| `profiles clear <search>...` / `--all` | server | Clears cached Wikipedia profiles. |
 | `crawler keygen <id>` | server | Generates a crawler's keypair and adds its public key to the config. |
 | `crawler install` | crawler VPS | Installs Docker, pulls the crawl image, and installs the agent service. |
 | `crawler setup` | crawler VPS | Stores the server URL, crawler id and key, and starts the agent. |
@@ -79,6 +80,15 @@ lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse
 ```
 
 Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
+
+### `profiles clear <search>...` / `profiles clear --all`
+
+```
+lighthouse config=lighthouse.toml profiles clear "kendrick lamar" [more searches...]
+lighthouse config=lighthouse.toml profiles clear --all
+```
+
+Deletes cached Wikipedia profiles (the panel beside search results) from the search backend's `lighthouse-profiles` index, so the next search for them asks Wikipedia again. Searches are matched the way the server matches them, ignoring case and punctuation, so `"Kendrick Lamar!"` clears `kendrick lamar`. Searches that found no article are cached too, and cleared the same way. It takes effect immediately: servers don't keep profiles in memory.
 
 ## Crawler commands
 
@@ -194,6 +204,7 @@ The crawler directory is `/etc/lighthouse/crawler` when running as root on Linux
 | [mod.rs](mod.rs) | The clap command definitions. |
 | [account.rs](account.rs) | `create-account` and `reset-password`. |
 | [crawler.rs](crawler.rs) | `crawler keygen`, `install`, `setup`, and the service commands. |
+| [profiles.rs](profiles.rs) | `profiles clear`. |
 | [crawler_agent.rs](crawler_agent.rs) | `crawler run`: claiming jobs, minting tokens, running containers. |
 | [crawler_network.rs](crawler_network.rs) | The isolated container network and its firewall rules. |
 | [system.rs](system.rs) | Running commands, installing Docker, getting root. |

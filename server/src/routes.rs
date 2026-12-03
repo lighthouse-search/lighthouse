@@ -28,6 +28,8 @@ pub fn router() -> Router {
         .route("/api/native-v1/account/me", get(account::account_me))
         .route("/api/native-v1/account/list", get(account::account_list))
         .route("/api/native-v1/query/list", get(query::query_list))
+        .route("/api/native-v1/query/profile", get(query::query_profile))
+        .route("/api/native-v1/query/profile/image", get(query::query_profile_image))
         .route("/api/native-v1/crawler/index", post(crawler::crawler_index))
         .route("/api/native-v1/crawler/queue", get(crawler::crawler_queue))
         .route("/api/native-v1/admin/index/job/list", get(admin::admin_index_list))

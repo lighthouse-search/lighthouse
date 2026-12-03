@@ -16,6 +16,7 @@ pub mod crawl;
 pub mod crawler;
 mod crawler_agent;
 mod crawler_network;
+pub mod profiles;
 mod system;
 
 #[derive(Parser)]
@@ -45,4 +46,6 @@ pub enum Command {
     CreateAccount(account::CreateAccountArgs),
     /// Set a new password for an account and sign it out everywhere.
     ResetPassword(account::ResetPasswordArgs),
+    /// Cached Wikipedia profiles (the panel beside search results).
+    Profiles(profiles::ProfilesArgs),
 }

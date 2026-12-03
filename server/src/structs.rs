@@ -16,6 +16,8 @@ pub struct Config {
     pub opensearch: Option<ConfigSearch>,
     // [crawl] in the config, see globals/crawl_queue.rs.
     pub crawl: Option<ConfigCrawl>,
+    // [profiles] in the config, see globals/wikipedia.rs.
+    pub profiles: Option<ConfigProfiles>,
     // [[crawler]] entries, one per crawler VPS (added by `lighthouse crawler keygen`).
     #[serde(default)]
     pub crawler: Vec<ConfigCrawler>
@@ -107,6 +109,19 @@ pub struct ConfigCrawl {
 pub struct ConfigCrawler {
     pub id: String,
     pub public_key: String,
+}
+
+// [profiles] in the config, see globals/wikipedia.rs.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConfigProfiles {
+    // Look searches up on Wikipedia (which sends them there) for the profile beside the results. Default true.
+    #[serde(default = "default_true")]
+    pub wikipedia: bool,
+    // How long a search's profile (or that it has none) is cached in OpenSearch before Wikipedia is asked again.
+    // Default 168 (a week).
+    pub cache_hours: Option<u64>,
+    // What Lighthouse identifies as to Wikimedia, with contact details (Wikimedia throttles ones without).
+    pub user_agent: Option<String>,
 }
 
 fn default_true() -> bool {

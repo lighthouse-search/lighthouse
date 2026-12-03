@@ -54,7 +54,9 @@ export type {
   IndexJobAction,
   Instance,
   OkResponse,
+  Profile,
   QueryListResponse,
+  QueryProfileResponse,
   SearchResult,
   SignInResponse,
 } from "./types.js";

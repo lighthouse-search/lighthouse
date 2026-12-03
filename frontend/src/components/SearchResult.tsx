@@ -32,7 +32,7 @@ export default function SearchResult({ result }: { result: Result }) {
       <div className="search_result_link_information">
         <p className="search_result_url min-w-0 truncate">{result.url}</p>
       </div>
-      <a href={result.url} className="search_result_title hover_underline min-w-0 truncate text-[#1a0dab] visited:text-[#681da8]">{title}</a>
+      <a href={result.url} className="search_result_title min-w-0 truncate">{title}</a>
       <p className="search_result_description">{result.text && highlighted(result.text, result.highlights)}</p>
     </div>
   );

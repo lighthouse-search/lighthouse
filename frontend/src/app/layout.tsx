@@ -29,7 +29,6 @@ import "@/components/SettingRow.css";
 import "@/components/Topbar.css";
 
 import "@/app/map/map.css";
-import "@/app/query/query.css";
 import "@/app/search/search.css";
 
 const roboto = Roboto({

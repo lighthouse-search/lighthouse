@@ -1,4 +1,4 @@
-import type { Account } from "@oracularhades/lighthouse";
+import type { Account, Profile } from "@oracularhades/lighthouse";
 
 // Fixture data for offline/no-server development. Shapes here mirror what the
 // API actually returns (see server/src/endpoints/native_api/query.rs), so components can be
@@ -196,4 +196,38 @@ const account: Account = {
     created: 1764201600000
 };
 
-export { results, account };
+// `query.profile()` — Wikipedia profiles, keyed by the search that names them. Matches `Profile` in
+// server/src/globals/wikipedia.rs.
+const profiles: Record<string, Profile> = {
+    "kendrick lamar": {
+        title: "Kendrick Lamar",
+        description: "American rapper and songwriter (born 1987)",
+        extract: "Kendrick Lamar Duckworth is an American rapper and songwriter. Rooted in West Coast hip-hop, his music features conscious, introspective lyrics, with political criticism and social commentary concerning African-American culture. Music journalists have listed Lamar among the greatest rappers of all time.",
+        image: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/18/KendrickSZASPurs230725-144_%28cropped%29_desaturated.jpg/330px-KendrickSZASPurs230725-144_%28cropped%29_desaturated.jpg",
+        url: "https://en.wikipedia.org/wiki/Kendrick_Lamar",
+        facts: [
+            { label: "Born", value: "June 17, 1987, Compton (age 39)" },
+            { label: "Birth name", value: "Kendrick Lamar Duckworth" },
+            { label: "Other names", value: "K.Dot • Oklama • King Kendrick • Kung Fu Kenny" },
+            { label: "Occupations", value: "rapper, songwriter, record producer, pop singer, composer" }
+        ],
+        born: 550886400000,
+        died: null,
+        dead: false
+    },
+    "rust": {
+        title: "Rust (programming language)",
+        description: "General-purpose programming language",
+        extract: "Rust is a general-purpose programming language emphasizing performance, type safety, concurrency, and memory safety.",
+        image: null,
+        url: "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+        facts: [
+            { label: "Founded", value: "2015" }
+        ],
+        born: null,
+        died: null,
+        dead: false
+    }
+};
+
+export { results, account, profiles };

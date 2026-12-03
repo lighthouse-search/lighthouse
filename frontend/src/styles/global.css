@@ -77,6 +77,19 @@ dialog::backdrop {
 }
 
 @layer base {
+  a {
+    color: #1a0dab;
+    text-decoration: none;
+  }
+
+  a:visited {
+    color: #681da8;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
   Input {
     position: relative;
     /* background-color: #303132; */

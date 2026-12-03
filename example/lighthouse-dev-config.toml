@@ -46,3 +46,14 @@ allowed_domains = ["example.com", "en.wikipedia.org"]
 # robots_cache_hours = 24
 # How often a site's sitemaps are read again for new pages. Default 168 (a week).
 # sitemap_refresh_hours = 168
+
+# The profile beside search results that name a Wikipedia article (an image, a summary and facts from Wikidata).
+# The server looks searches up on Wikipedia for it, so it sends them there. false: no profiles. Default true.
+[profiles]
+wikipedia = true
+# How long a search's profile (or that it has none) is cached in OpenSearch before Wikipedia is asked again. Default 168
+# (a week).
+# cache_hours = 168
+# What the server identifies as to Wikimedia. Wikimedia throttles user agents without contact details, so include a URL
+# or email. Default: [crawl] user_agent if it has one, otherwise one pointing at the Lighthouse project.
+# user_agent = "LighthouseBot/1.0 (+https://lighthouse.example.com/bot; admin@example.com)"

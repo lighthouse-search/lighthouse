@@ -1,4 +1,6 @@
 use axum::extract::Query;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -169,6 +171,70 @@ pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
         }),
         // "timing": timing_markers[timing_markers.len()-1] - timing_markers[0]
     }))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct QueryProfileParams {
+    pub query: Option<String>,
+}
+
+// The Wikipedia profile for a search (globals/wikipedia.rs), or null. Separate from query_list so results don't wait on
+// Wikipedia; the frontend asks for both at once.
+pub async fn query_profile(Query(params): Query<QueryProfileParams>) -> ApiResult {
+    if is_null_or_whitespace(params.query.clone()) {
+        return Err(ApiError::bad_request("Query is empty"));
+    }
+
+    let lookup = crate::globals::wikipedia::profile(params.query.as_deref().unwrap_or_default());
+    // No profile is better than holding one up.
+    let profile = match tokio::time::timeout(std::time::Duration::from_secs(5), lookup).await {
+        Ok(Ok(profile)) => profile,
+        Ok(Err(error)) => {
+            println!("couldn't look up a profile: {error}");
+            None
+        }
+        Err(_) => {
+            println!("looking up a profile timed out");
+            None
+        }
+    };
+
+    ok(json!({
+        "ok": true,
+        "data": profile
+    }))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct QueryProfileImageParams {
+    pub url: Option<String>,
+}
+
+// A profile's image, proxied from Wikimedia (only from Wikimedia's image hosts, see globals/wikipedia.rs).
+pub async fn query_profile_image(Query(params): Query<QueryProfileImageParams>) -> Result<Response, ApiError> {
+    use crate::globals::wikipedia::{image, ImageError};
+
+    let Some(url) = params.url.filter(|url| !url.trim().is_empty()) else {
+        return Err(ApiError::bad_request("url is empty"));
+    };
+    let (content_type, bytes) = match image(&url).await {
+        Ok(image) => image,
+        Err(ImageError::NotAllowed(message)) => return Err(ApiError::bad_request(&message)),
+        Err(ImageError::Unreachable(error)) => {
+            println!("couldn't proxy a profile image: {error}");
+            return Err(ApiError(StatusCode::BAD_GATEWAY, error_message("Couldn't fetch the image.")));
+        }
+    };
+
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "private, max-age=604800"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
+        ],
+        bytes,
+    ).into_response())
 }
 
 // The scores domain matches add. Both are constant (unlike the title and text matches' relevance scores) and higher

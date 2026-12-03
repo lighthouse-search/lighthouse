@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { SearchResult as Result } from "@oracularhades/lighthouse";
+import type { Profile, SearchResult as Result } from "@oracularhades/lighthouse";
 import AppShell from "@/components/AppShell";
 import Loading from "@/components/Loading";
 import MockBadge from "@/components/MockBadge";
@@ -12,30 +12,34 @@ import SearchResult from "@/components/SearchResult";
 import { api } from "@/lib/api";
 import { errorMessage, isUnauthorized } from "@/lib/errors";
 import { signInHref } from "@/lib/session";
+import QueryProfile from "@/components/QueryProfile";
 // Unused while <BlueskyPosts/> below is commented out (an unused import fails `next build`).
 // import BlueskyPosts from "../bluesky/BlueskyPosts";
 
-function QueryLayout({ children }: { children: ReactNode }) {
+function QueryLayout({ children, profile }: { children: ReactNode; profile?: Profile | null }) {
   return (
-    <AppShell className="query_search_container">
-      <div className="search_row row align_items_unset column_gap_10 md:pl-8">
-        <div className="query_search_results_outer row_gap_6">
-          {/* Stays at the top of the page's scroll area (just under the topbar) while the results scroll under it,
-              covering them with the page background and fading out below so they don't end at a hard line. */}
-          <div className="sticky top-0 z-10 bg-white pt-2.5 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-white after:to-transparent after:content-['']">
-            <div className="query_search_bar_container">
-              <SearchInput className="query_search_bar_input" />
-              {/* <IconButton icon="/icons/filter1.svg" aria-label="Filters" /> */}
-            </div>
-          </div>
+    <AppShell className="flex flex-col h-full w-full gap-y-1 px-3.5 pt-1 pb-3.5 gap-x-2.5 md:pl-8">
+      {/* The page (AppShell) scrolls, not this. */}
+        <MockBadge />
 
-          <MockBadge />
-
-          <div className="query_search_results row_gap_6">
-            {children}
+        <div className="max-w-[660px] sticky top-0 z-10 bg-white pt-2.5 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:content-['']"> {/* after:top-full after:h-3 after:bg-linear-to-b after:from-white after:to-transparent */}
+          <div className="flex w-full items-center gap-x-2">
+            <SearchInput className="h-11 flex-1 !rounded-lg border border-(--surface-subtle-border) bg-(--surface-subtle) !px-4 !py-0 !text-[15px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[border-color,box-shadow] duration-150 ease-[ease] placeholder:text-[#9aa0a6] focus:border-(--surface-subtle-border-hover) focus:shadow-[0_1px_4px_rgba(0,0,0,0.14)]" />
+            {/* <IconButton icon="/icons/filter1.svg" aria-label="Filters" /> */}
           </div>
         </div>
-      </div>
+
+        {/* <div className="flex-col w-full min-w-0 p-0.5 max-w-[680px] row_gap_6"> */}
+          {/* Stays at the top of the page's scroll area (just under the topbar) while the results scroll under it,
+            covering them with the page background and fading out below so they don't end at a hard line. */}
+
+        {/* Smaller screens stack the profile above the results (it comes after them, for wide screens' right column). */}
+        <div className="flex flex-col-reverse gap-y-4 lg:flex-row lg:gap-x-8">
+          <div className="flex w-full min-w-0 max-w-[660px] flex-col">
+            {children}
+          </div>
+          {profile && <QueryProfile profile={profile} />}
+        </div>
     </AppShell>
   );
 }
@@ -69,6 +73,7 @@ function QueryResults() {
   const query = useSearchParams().get("q") ?? "";
   const [view, setView] = useState<View>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [profile, setProfile] = useState<Profile | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -80,6 +85,19 @@ function QueryResults() {
     // A newer search (or leaving the page) supersedes this one.
     return () => { current = false; };
   }, [query, attempt]);
+
+  // Asked for alongside the results rather than with them, so they don't wait on the server's Wikipedia lookup. A
+  // search without one (or a failed lookup) just has no profile.
+  useEffect(() => {
+    let current = true;
+    setProfile(null);
+    if (query.trim()) {
+      api().query.profile(query)
+        .then((response) => { if (current) { setProfile(response.data); } })
+        .catch(() => {});
+    }
+    return () => { current = false; };
+  }, [query]);
 
   useEffect(() => {
     document.title = query ? `"${query}" | Lighthouse` : "Lighthouse";
@@ -118,7 +136,7 @@ function QueryResults() {
   }
 
   return (
-    <QueryLayout>
+    <QueryLayout profile={profile}>
       {content}
     </QueryLayout>
   );

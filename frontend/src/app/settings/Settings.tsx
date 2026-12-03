@@ -77,7 +77,7 @@ export default function Settings() {
 
   if (account == null) {
     return (
-      <AppShell className="query_search_container">
+      <AppShell className="flex h-full w-full flex-col gap-y-1 px-3.5 pt-1 pb-3.5">
         <div className="flex max-w-[600px] flex-col gap-2">
           {error ? <p className="text-sm text-red-600">{error}</p> : <Loading />}
           {/* Keep developer settings reachable even when the API is

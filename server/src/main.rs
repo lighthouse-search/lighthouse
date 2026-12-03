@@ -32,6 +32,7 @@ pub mod globals {
     pub mod sites;
     pub mod search;
     pub mod text;
+    pub mod wikipedia;
 }
 
 use axum::extract::{FromRequestParts, OptionalFromRequestParts};
@@ -133,6 +134,7 @@ fn main() {
         Some(Command::Crawler(args)) => cli::crawler::run(args, cli.config.as_deref()),
         Some(Command::CreateAccount(args)) => cli::account::create(args),
         Some(Command::ResetPassword(args)) => cli::account::reset_password(args),
+        Some(Command::Profiles(args)) => cli::profiles::run(args),
     };
 
     if let Err(err) = result {
