@@ -216,7 +216,7 @@ const profiles: Record<string, Profile> = {
         dead: false
     },
     "rust": {
-        title: "Rust (programming language)",
+        title: "Rust",
         description: "General-purpose programming language",
         extract: "Rust is a general-purpose programming language emphasizing performance, type safety, concurrency, and memory safety.",
         image: null,

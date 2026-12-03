@@ -1,8 +1,11 @@
 // The profile shown beside search results (an image, a summary and a few facts) when a search names a Wikipedia
 // article, e.g. "kendrick lamar". Built from three public APIs, so the frontend never talks to Wikipedia itself:
 //
-//   1. Wikipedia's search finds the article. Only one whose title (or a redirect to it) is the search, ignoring case,
-//      punctuation and a "(disambiguator)", counts, so "rust async error" doesn't get a profile.
+//   1. Wikidata's search finds the item, by its name or any of its other names ("lalisa manobal" and "lisa" both find
+//      Lisa, "k.dot" Kendrick Lamar), and its English Wikipedia article. Only the top result counts, and only if the
+//      name it matched is the search, ignoring case and punctuation, so "rust async error" doesn't get a profile. If
+//      Wikidata has nothing, Wikipedia's search is tried the same way, against article titles (ignoring a
+//      "(disambiguator)") and redirects.
 //   2. Wikipedia's REST summary gives the title, description, first paragraph, image and Wikidata item.
 //   3. Only people, performing groups (bands, duos, comedy troupes, ...) and sports teams get a profile, not
 //      companies, places or products ("discord" doesn't). Wikidata says what the item is an instance of (P31): a
@@ -45,7 +48,7 @@ pub const INDEX: &str = "lighthouse-profiles";
 const DEFAULT_CACHE_HOURS: u64 = 168;
 // Stored with each cached profile; ones stored with another version are looked up again. Bump it when what a
 // profile is (or who gets one) changes.
-const CACHE_VERSION: i64 = 4;
+const CACHE_VERSION: i64 = 5;
 // Longer than any article title someone would search for.
 const MAX_QUERY_LEN: usize = 100;
 const MAX_VALUES_PER_FACT: usize = 5;
@@ -401,7 +404,8 @@ async fn fetch(query: &str, key: &str) -> Result<Option<Profile>, String> {
     if summary["type"].as_str() != Some("standard") {
         return Ok(None);
     }
-    let Some(title) = summary["title"].as_str() else { return Ok(None) };
+    // "Lisa (rapper)" is shown as "Lisa".
+    let Some(title) = summary["title"].as_str().map(without_disambiguator) else { return Ok(None) };
     let Some(url) = summary["content_urls"]["desktop"]["page"].as_str() else { return Ok(None) };
 
     // Without a Wikidata item, there's no telling what it is.
@@ -430,8 +434,37 @@ async fn fetch(query: &str, key: &str) -> Result<Option<Profile>, String> {
     }))
 }
 
-// The title of the article the search names, if the top search result is it.
+// The title of the English Wikipedia article the search names, from Wikidata, else Wikipedia.
 async fn find_article(query: &str, key: &str) -> Result<Option<String>, String> {
+    match find_on_wikidata(query, key).await? {
+        Some(title) => Ok(Some(title)),
+        None => find_on_wikipedia(query, key).await,
+    }
+}
+
+// The article for the top Wikidata item, if the name it matched (its label or an alias) is the search.
+async fn find_on_wikidata(query: &str, key: &str) -> Result<Option<String>, String> {
+    let url = Url::parse_with_params("https://www.wikidata.org/w/api.php", &[
+        ("action", "wbsearchentities"), ("search", query), ("language", "en"), ("uselang", "en"), ("type", "item"),
+        ("limit", "1"), ("format", "json"),
+    ]).unwrap();
+    let response = get_json(url).await?;
+
+    let Some(top) = response["search"].get(0) else { return Ok(None) };
+    let (Some(item), Some(matched)) = (top["id"].as_str(), top["match"]["text"].as_str()) else { return Ok(None) };
+    if normalise(matched) != key {
+        return Ok(None);
+    }
+
+    let url = Url::parse_with_params("https://www.wikidata.org/w/api.php", &[
+        ("action", "wbgetentities"), ("ids", item), ("props", "sitelinks"), ("sitefilter", "enwiki"),
+        ("format", "json"),
+    ]).unwrap();
+    Ok(non_empty(&get_json(url).await?["entities"][item]["sitelinks"]["enwiki"]["title"]))
+}
+
+// The article the top Wikipedia search result is, if its title (or the redirect it was found by) is the search.
+async fn find_on_wikipedia(query: &str, key: &str) -> Result<Option<String>, String> {
     let url = Url::parse_with_params("https://en.wikipedia.org/w/api.php", &[
         ("action", "query"), ("list", "search"), ("srsearch", query), ("srlimit", "1"), ("srprop", "redirecttitle"),
         ("format", "json"), ("formatversion", "2"),
@@ -934,6 +967,13 @@ mod live_tests {
         assert!(fetch("le sserafim", "le sserafim").await.unwrap().is_some());
         assert!(fetch("monty python", "monty python").await.unwrap().is_some());
         assert!(fetch("los angeles lakers", "los angeles lakers").await.unwrap().is_some());
+        // Other names, and the "(rapper)" left off.
+        for search in ["lisa", "lalisa manobal"] {
+            assert_eq!(fetch(search, search).await.unwrap().map(|profile| profile.title).as_deref(), Some("Lisa"), "{search}");
+        }
+        assert_eq!(fetch("k.dot", "k dot").await.unwrap().map(|profile| profile.title).as_deref(), Some("Kendrick Lamar"));
+        // The top match is a given name, not a person.
+        assert!(fetch("jordan", "jordan").await.unwrap().is_none());
 
         let buffett = fetch("warren buffett", "warren buffett").await.unwrap().expect("a profile");
         println!("{:?} born {:?} died {:?}", buffett.facts, buffett.born, buffett.died);
