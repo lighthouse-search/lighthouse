@@ -2,7 +2,7 @@
 
 # Lighthouse
 
-With a concern of search engines being controlled by a handful of companies ([theguardian.com: Google facilitated Russia and China’s censorship requests](https://www.theguardian.com/world/2025/feb/15/google-helped-facilitate-russia-china-censorship-requests)) I built Lighthouse as an open-source Search Engine.
+With a concern of search engines being controlled by a handful of companies ([theguardian.com: Google facilitated Russia and China’s censorship requests](https://www.theguardian.com/world/2025/feb/15/google-helped-facilitate-russia-china-censorship-requests)) I've started building Lighthouse as an open-source Search Engine.
 
 ## Dev setup
 Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
