@@ -22,12 +22,11 @@ Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
 
 ## Languages/Frameworks
 - [Rust](https://www.rust-lang.org/)
-- [Typescript](https://www.typescriptlang.org/)/Javascript/[Node.js](https://nodejs.org/)
-- [Elasticsearch](https://www.elastic.co/elasticsearch) or [OpenSearch](https://opensearch.org/) (either can be used as the search backend; selected by an `[elasticsearch]` or `[opensearch]` section in the config)
+- [Typescript](https://www.typescriptlang.org/)
+- [OpenSearch](https://opensearch.org/) or [Elasticsearch](https://www.elastic.co/elasticsearch)
 - [Next.js](https://nextjs.org/)
-- [RFC 9421 HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421) (ed25519) for authenticating requests, as in [Guard](https://github.com/oracularhades/guard)
-- [Mariadb](https://mariadb.com/)
-- Makefiles are used to build Lighthouse: [makefile](/makefile)
+- [RFC 9421 HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421) (ed25519) for authenticating requests, as in [Guard](https://github.com/lighthouse-search/guard)
+- [MySQL](https://www.mysql.com/)
 
 ## TODO (before beta)
 - Add comprehensive search filters.
@@ -35,8 +34,5 @@ Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
 - Add file storage.
 - Integrate Openstreetmap into /maps.
 - Atprotocol login for federated identity, e.g. cross-server document sharing.
-- Finish admin APIs.
-- Remove (some) left-over Coastguard code.
-- General code and comment clean-up.
-- Admin permissions: the admin and account list APIs are open to any signed-in account.
+- Finish admin APIs / Admin permissions: the admin and account list APIs are open to any signed-in account.
 - Mark crawl jobs that fail (or whose container times out) as failed, instead of leaving them `crawling`.
