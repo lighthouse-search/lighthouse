@@ -56,11 +56,15 @@ pub const INDEX: &str = "lighthouse-profiles";
 const DEFAULT_CACHE_HOURS: u64 = 168;
 // Stored with each cached profile; ones stored with another version are looked up again. Bump it when what a
 // profile is (or who gets one) changes.
-const CACHE_VERSION: i64 = 22;
+const CACHE_VERSION: i64 = 23;
 // Longer than any article title someone would search for.
 const MAX_QUERY_LEN: usize = 100;
 const MAX_VALUES_PER_FACT: usize = 5;
 const MAX_EXTRACT_SENTENCES: usize = 2;
+// About how long the first sentences should be: another is only added while they're shorter, and not if it takes
+// them past MAX_EXTRACT_CHARS (a long one is left out, not cut off mid-sentence).
+const EXTRACT_TARGET_CHARS: usize = 150;
+const MAX_EXTRACT_CHARS: usize = 200;
 const MAX_EXTRACT_LEN: usize = 600;
 // Where Wikipedia's summaries point images. Exact hosts, not *.wikimedia.org, which also has wikis serving HTML.
 const IMAGE_HOSTS: [&str; 2] = ["upload.wikimedia.org", "thumb.wikimedia.org"];
@@ -705,7 +709,7 @@ fn with_summary(mut profile: Profile, summary: &Value) -> Option<Profile> {
     profile.url = summary["content_urls"]["desktop"]["page"].as_str()?.to_string();
     profile.description = non_empty(&summary["description"]).or(profile.description);
     profile.extract = crate::globals::text::crop_string(
-        non_empty(&summary["extract"]).map(|extract| first_sentences(&extract, MAX_EXTRACT_SENTENCES)),
+        non_empty(&summary["extract"]).map(|extract| first_sentences(&extract)),
         MAX_EXTRACT_LEN,
     );
     profile.image = non_empty(&summary["thumbnail"]["source"]);
@@ -1239,10 +1243,27 @@ pub(crate) fn without_disambiguator(title: &str) -> &str {
 // The first `count` sentences of `text`. A sentence ends at '.', '!' or '?' followed by a space and a capital letter
 // (or digit or quote), except after an initial ("J. R. R. Tolkien"), a title ("Dr. Smith") or an abbreviation with
 // dots in it ("the U.S. Army").
-fn first_sentences(text: &str, count: usize) -> String {
+// The first sentence, and up to MAX_EXTRACT_SENTENCES in all while they're under EXTRACT_TARGET_CHARS: a short first
+// sentence ("Lisa is a Thai rapper.") gets the next, but not one that would make it too long to read at a glance.
+fn first_sentences(text: &str) -> String {
+    let length = |end: usize| text[..end].chars().count();
+    let mut ends = sentence_ends(text).into_iter().chain([text.len()]);
+    let mut end = ends.next().unwrap_or(text.len());
+    for next in ends.take(MAX_EXTRACT_SENTENCES - 1) {
+        if length(end) >= EXTRACT_TARGET_CHARS || length(next) > MAX_EXTRACT_CHARS {
+            break;
+        }
+        end = next;
+    }
+    text[..end].to_string()
+}
+
+// Where each sentence but the last ends (just after its full stop, ! or ?), skipping initials ("J. R. R."), titles
+// ("Dr.") and abbreviations ("U.S.").
+fn sentence_ends(text: &str) -> Vec<usize> {
     const TITLES: [&str; 8] = ["Mr", "Mrs", "Ms", "Dr", "St", "Jr", "Sr", "Mt"];
     let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let mut found = 0;
+    let mut ends = Vec::new();
     for (i, &(index, c)) in chars.iter().enumerate() {
         if !matches!(c, '.' | '!' | '?') {
             continue;
@@ -1258,12 +1279,9 @@ fn first_sentences(text: &str, count: usize) -> String {
         if c == '.' && (initial || TITLES.contains(&word) || word.contains('.')) {
             continue;
         }
-        found += 1;
-        if found == count {
-            return text[..index + c.len_utf8()].to_string();
-        }
+        ends.push(index + c.len_utf8());
     }
-    text.to_string()
+    ends
 }
 
 fn non_empty(value: &Value) -> Option<String> {
@@ -1306,15 +1324,32 @@ mod tests {
     }
 
     #[test]
+    fn sentences_end_at_their_full_stops() {
+        let sentences = |text: &str| -> Vec<String> {
+            let mut start = 0;
+            sentence_ends(text).into_iter().chain([text.len()]).map(|end| { let sentence = text[start..end].trim().to_string(); start = end; sentence }).collect()
+        };
+        assert_eq!(sentences("One. Two! Three? Four."), ["One.", "Two!", "Three?", "Four."]);
+        assert_eq!(sentences("J. R. R. Tolkien was a writer. He was born in 1892."), ["J. R. R. Tolkien was a writer.", "He was born in 1892."]);
+        assert_eq!(sentences("He served in the U.S. Army. Dr. Smith said so."), ["He served in the U.S. Army.", "Dr. Smith said so."]);
+        assert_eq!(sentences("It costs 1.5 dollars. A lot."), ["It costs 1.5 dollars.", "A lot."]);
+    }
+
+    #[test]
     fn the_first_sentences() {
-        let text = "One. Two! Three? Four.";
-        assert_eq!(first_sentences(text, 3), "One. Two! Three?");
-        assert_eq!(first_sentences(text, 10), text);
-        assert_eq!(first_sentences("J. R. R. Tolkien was a writer. He was born in 1892. Next. More.", 2),
-            "J. R. R. Tolkien was a writer. He was born in 1892.");
-        assert_eq!(first_sentences("He served in the U.S. Army. Dr. Smith said so. Then. More.", 2),
-            "He served in the U.S. Army. Dr. Smith said so.");
-        assert_eq!(first_sentences("It costs 1.5 dollars. A lot.", 1), "It costs 1.5 dollars.");
+        // Short ones get the next sentence, but no more than two.
+        assert_eq!(first_sentences("One. Two! Three? Four."), "One. Two!");
+        assert_eq!(first_sentences("J. R. R. Tolkien was a writer. He was born in 1892. Next."), "J. R. R. Tolkien was a writer. He was born in 1892.");
+        // A first sentence that's already long enough is on its own.
+        let xg = "XG is a Japanese vocal group formed by Xgalx, a subsidiary of Avex, consisting of seven members: Jurin, Chisa, \
+            Hinata, Harvey, Juria, Maya, and Cocona. Describing themselves as a global group, XG promotes music under the \
+            self-coined concept of \"X-Pop\", with an official discography performed entirely in English.";
+        assert_eq!(first_sentences(xg), "XG is a Japanese vocal group formed by Xgalx, a subsidiary of Avex, consisting of seven members: Jurin, Chisa, \
+            Hinata, Harvey, Juria, Maya, and Cocona.");
+        // A short first sentence doesn't get a second that would make it too long.
+        let long = format!("Lisa is a Thai rapper. {}.", "And more ".repeat(25).trim());
+        assert_eq!(first_sentences(&long), "Lisa is a Thai rapper.");
+        assert_eq!(first_sentences("Lisa is a Thai rapper. She is in Blackpink."), "Lisa is a Thai rapper. She is in Blackpink.");
     }
 
     fn date(time: &str, precision: u64) -> Option<Date> {

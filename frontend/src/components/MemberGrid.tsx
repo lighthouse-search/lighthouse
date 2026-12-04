@@ -37,7 +37,8 @@ export default function MemberGrid({ members }: { members: ProfileMember[] }) {
     return (
         <div className="flex flex-col gap-y-1 pb-4">
             <h1 className="font-bold text-[18px]">Members</h1>
-            <ScrollRow className="gap-x-[5px]">
+            {/* Pulled left by the items' padding, so the first image lines up with the header. */}
+            <ScrollRow className="gap-x-[5px] -ml-[5px]">
                 {members.map((member) => <MemberGridItem key={member.id} member={member} />)}
             </ScrollRow>
         </div>
