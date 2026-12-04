@@ -122,6 +122,10 @@ pub struct ConfigProfiles {
     pub cache_hours: Option<u64>,
     // What Lighthouse identifies as to Wikimedia, with contact details (Wikimedia throttles ones without).
     pub user_agent: Option<String>,
+    // Also serve profiles imported from a Wikidata dump (`lighthouse profiles import`), refreshed from Wikipedia as
+    // they expire. Default false: profiles only come from Wikipedia's and Wikidata's APIs.
+    #[serde(default)]
+    pub import: bool,
 }
 
 fn default_true() -> bool {

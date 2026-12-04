@@ -13,10 +13,38 @@ import { api } from "@/lib/api";
 import { errorMessage, isUnauthorized } from "@/lib/errors";
 import { signInHref } from "@/lib/session";
 import QueryProfile from "@/components/QueryProfile";
+import MemberGrid from "@/components/MemberGrid";
 // Unused while <BlueskyPosts/> below is commented out (an unused import fails `next build`).
 // import BlueskyPosts from "../bluesky/BlueskyPosts";
 
-function QueryLayout({ children, profile }: { children: ReactNode; profile?: Profile | null }) {
+function QueryLayout({ view, profile, onRetry }: { view: View; profile?: Profile | null; onRetry?: () => void }) {
+  let content: ReactNode;
+  if (view.state === "loading") {
+    content = <Loading />;
+  } else if (view.state === "error" && view.unauthorized) {
+    content = (
+      <Message title="Sign in to search">
+        <p className="text-sm leading-relaxed text-neutral-500">This Lighthouse instance is only available to signed-in accounts.</p>
+        <Link href={signInHref()} className="mt-1 rounded-md bg-neutral-900 px-4 no-underline py-2 text-sm font-semibold text-white hover:brightness-125">Sign in</Link>
+      </Message>
+    );
+  } else if (view.state === "error") {
+    content = (
+      <Message title="Something went wrong">
+        <p className="text-sm leading-relaxed text-neutral-500">{view.message}</p>
+        <button onClick={() => onRetry?.()} className="mt-1 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white shadow-none hover:brightness-125">Try again</button>
+      </Message>
+    );
+  } else {
+    content = (
+      <div className="column row_gap_6">
+        {/* <BlueskyPosts/> */}
+        {view.results.map((result, index) => <SearchResult key={`${result.url}-${index}`} result={result} />)}
+        {view.results.length === 0 && <NoResults />}
+      </div>
+    );
+  }
+
   return (
     <AppShell className="flex flex-col h-full w-full gap-y-1 px-3.5 pt-1 pb-3.5 gap-x-2.5 md:pl-8">
       {/* The page (AppShell) scrolls, not this. */}
@@ -34,9 +62,11 @@ function QueryLayout({ children, profile }: { children: ReactNode; profile?: Pro
             covering them with the page background and fading out below so they don't end at a hard line. */}
 
         {/* Smaller screens stack the profile above the results (it comes after them, for wide screens' right column). */}
-        <div className="flex flex-col-reverse gap-y-4 lg:flex-row lg:gap-x-8">
-          <div className="flex w-full min-w-0 max-w-[660px] flex-col">
-            {children}
+        <div className="flex flex-col-reverse gap-y-4 lg:flex-row lg:gap-x-8 pb-3.5">
+          <div className="flex flex-col w-full min-w-0 max-w-[660px]">
+            {/* A server from before members doesn't send them. */}
+            {profile?.members?.length ? <MemberGrid members={profile.members} /> : null}
+            {content}
           </div>
           {profile && <QueryProfile profile={profile} />}
         </div>
@@ -63,7 +93,7 @@ export default function Query() {
   // ?q= is only known in the browser (this is a static export), so the results render client-side; the
   // fallback keeps the page shell in the prerendered HTML.
   return (
-    <Suspense fallback={<QueryLayout><Loading /></QueryLayout>}>
+    <Suspense fallback={<QueryLayout view={{ state: "loading" }} />}>
       <QueryResults />
     </Suspense>
   );
@@ -103,41 +133,17 @@ function QueryResults() {
     document.title = query ? `"${query}" | Lighthouse` : "Lighthouse";
   }, [query]);
 
-  let content: ReactNode;
-  if (view.state === "loading") {
-    content = <Loading />;
-  } else if (view.state === "error" && view.unauthorized) {
-    content = (
-      <Message title="Sign in to search">
-        <p className="text-sm leading-relaxed text-neutral-500">This Lighthouse instance is only available to signed-in accounts.</p>
-        <Link href={signInHref()} className="mt-1 rounded-md bg-neutral-900 px-4 no-underline py-2 text-sm font-semibold text-white hover:brightness-125">Sign in</Link>
-      </Message>
-    );
-  } else if (view.state === "error") {
-    content = (
-      <Message title="Something went wrong">
-        <p className="text-sm leading-relaxed text-neutral-500">{view.message}</p>
-        <button onClick={() => setAttempt(attempt + 1)} className="mt-1 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white shadow-none hover:brightness-125">Try again</button>
-      </Message>
-    );
-  } else if (view.results.length === 0) {
-    content = (
-      <Message title="No results">
-        <p className="text-sm leading-relaxed text-neutral-500">Try adjusting filters or changing your query.</p>
-      </Message>
-    );
-  } else {
-    content = (
-      <div className="column row_gap_6">
-        {/* <BlueskyPosts/> */}
-        {view.results.map((result, index) => <SearchResult key={`${result.url}-${index}`} result={result} />)}
-      </div>
-    );
-  }
+  return <QueryLayout view={view} profile={profile} onRetry={() => setAttempt(attempt + 1)} />;
+}
 
+function NoResults() {
   return (
-    <QueryLayout profile={profile}>
-      {content}
-    </QueryLayout>
-  );
+    <Message title="No results">
+      <p className="text-sm leading-relaxed text-neutral-500">Try adjusting filters or changing your query.</p>
+    </Message>
+  )
+}
+
+export function QueryUrl(query: string) {
+  return `/query?q=${encodeURIComponent(query)}`;
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import type { Profile } from "@oracularhades/lighthouse";
+import { Fragment, type ReactNode } from "react";
+import type { Profile, ProfileChild, ProfileFactLink, ProfileSpouse } from "@oracularhades/lighthouse";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { useProfileImage } from "@/lib/profile-image";
+import { QueryUrl } from "@/app/query/Query";
 
 export function StatRow({ header, children }: { header: string; children: ReactNode }) {
     return (
@@ -11,41 +12,65 @@ export function StatRow({ header, children }: { header: string; children: ReactN
     )
 }
 
-// An object URL for the profile's image, loaded through the server's Wikimedia proxy (the browser never contacts
-// Wikimedia). Null until it's loaded, or if it can't be.
-function useProfileImage(url: string | null): string | null {
-    const [src, setSrc] = useState<string | null>(null);
+// A search for someone the profile names, which shows their profile if they have one.
+function PersonLink({ name }: { name: string }) {
+    return <Link href={QueryUrl(name)}>{name}</Link>;
+}
 
-    useEffect(() => {
-        setSrc(null);
-        if (!url) { return; }
+// "m. April 4, 2008 – 2015", as much of it as is known.
+function married({ start, end }: ProfileSpouse): string | null {
+    if (start && end) { return `m. ${start} – ${end}`; }
+    if (start) { return `m. ${start}`; }
+    if (end) { return `until ${end}`; }
+    return null;
+}
 
-        let current = true;
-        let objectUrl: string | null = null;
-        api().query.profile_image(url)
-            .then((blob) => {
-                if (!current) { return; }
-                objectUrl = URL.createObjectURL(blob);
-                setSrc(objectUrl);
-            })
-            .catch(() => {});
+// One row of people (or groups), each linked, with a note after them: "Spouses Susan Buffett (m. 1952 – 2004) • Astrid Menks".
+function PeopleRow<T extends { name: string }>({ header, people, note }: { header: string; people: T[]; note: (person: T) => string | null }) {
+    return (
+        <StatRow header={header}>
+            {people.map((person, index) => (
+                <Fragment key={`${person.name}-${index}`}>
+                    {index > 0 && " • "}
+                    <PersonLink name={person.name} />
+                    {note(person) && ` (${note(person)})`}
+                </Fragment>
+            ))}
+        </StatRow>
+    );
+}
 
-        return () => {
-            current = false;
-            if (objectUrl) { URL.revokeObjectURL(objectUrl); }
-        };
-    }, [url]);
-
-    return src;
+// Spouses, children, then parents, under Born and Died.
+function Family({ profile }: { profile: Profile }) {
+    // A server from before spouses, children and parents doesn't send them.
+    const spouses = profile.spouses ?? [];
+    const children = profile.children ?? [];
+    const parents = profile.parents ?? [];
+    return (
+        <>
+            {spouses.length > 0 && (
+                <PeopleRow header={spouses.length > 1 ? "Spouses" : "Spouse"} people={spouses} note={married} />
+            )}
+            {children.length > 0 && (
+                <PeopleRow header="Children" people={children} note={(child: ProfileChild) => child.age} />
+            )}
+            {parents.length > 0 && (
+                <PeopleRow header="Parents" people={parents} note={() => null} />
+            )}
+        </>
+    );
 }
 
 /** The Wikipedia article a search names (from /query/profile), beside the results. */
 export default function QueryProfile({ profile }: { profile: Profile }) {
     const image = useProfileImage(profile.image);
+    // Their family goes under when they were born and died (kept together), or at the end without either.
+    const familyAfter = ["Died", "Born"].find((label) => profile.facts.some((fact) => fact.label === label));
 
     return (
-        <div className="flex flex-col gap-y-[4px]">
-            <div className="column gap-y-[6px] p-[10px] max-w-[660px] lg:max-w-[400px] overflow-hidden rounded-lg border border-(--surface-subtle-border)">
+        // As wide beside the results whether or not it has a paragraph to fill it; full width above them on smaller screens.
+        <div className="flex w-full max-w-[660px] flex-col gap-y-[4px] lg:w-[400px] lg:shrink-0">
+            <div className="column gap-y-[6px] p-[10px] overflow-hidden rounded-lg border border-(--surface-subtle-border)">
                 {image && (
                     <div className="row align_items_unset column_gap_4 scrollX [&_img]:block [&_img]:max-h-[200px] [&_img]:w-auto [&_img]:object-contain">
                         <img src={image} alt={profile.title}/>
@@ -60,7 +85,16 @@ export default function QueryProfile({ profile }: { profile: Profile }) {
                         )}
                     </div>
 
-                    {profile.facts.map((fact) => <StatRow key={fact.label} header={fact.label}>{fact.value}</StatRow>)}
+                    {profile.facts.map((fact) => (
+                        <Fragment key={fact.label}>
+                            {/* A server from before linked facts doesn't send links. */}
+                            {fact.links?.length
+                                ? <PeopleRow header={fact.label} people={fact.links} note={(link: ProfileFactLink) => link.note} />
+                                : <StatRow header={fact.label}>{fact.value}</StatRow>}
+                            {fact.label === familyAfter && <Family profile={profile} />}
+                        </Fragment>
+                    ))}
+                    {!familyAfter && <Family profile={profile} />}
                 </div>
             </div>
             <p className="text-[11px] text-neutral-500">Powered by Wikimedia. <Link href="https://donate.wikimedia.org/w/index.php" className="text-neutral-500 underline">Donate.</Link></p>

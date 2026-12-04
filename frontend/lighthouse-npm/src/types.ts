@@ -81,13 +81,64 @@ export interface Profile {
   image: string | null;
   /** The Wikipedia article. */
   url: string;
-  facts: { label: string; value: string }[];
+  /** `links` are the names in the value, in its order, to link to a search for each ("Joe Biden", "Blackpink"), each
+   * with what's in brackets after it ("since 2016"); empty for facts that aren't linked. */
+  facts: { label: string; value: string; links: ProfileFactLink[] }[];
   /** When they were born, ms since the epoch (midnight UTC), if the day is known. */
   born: number | null;
   /** When they died, likewise; null if they're alive or the day isn't known. */
   died: number | null;
   /** Whether they've died (even if `died` is null because the day isn't known). */
   dead: boolean;
+  /** Who they've married, shown under Born. */
+  spouses: ProfileSpouse[];
+  /** Their children, shown under their spouses. */
+  children: ProfileChild[];
+  /** Their father and mother, shown under their children. */
+  parents: ProfileParent[];
+  /** A group's members, past and present. */
+  members: ProfileMember[];
+}
+
+export interface ProfileMember {
+  /** Their Wikidata item. */
+  id: string;
+  name: string;
+  /** The years they joined and left, if known. */
+  start: number | null;
+  end: number | null;
+  /** A thumbnail on Wikimedia's image hosts, to load through `query.profile_image`. */
+  image: string | null;
+}
+
+export interface ProfileParent {
+  /** Their Wikidata item. */
+  id: string;
+  name: string;
+}
+
+export interface ProfileFactLink {
+  name: string;
+  note: string | null;
+}
+
+export interface ProfileSpouse {
+  name: string;
+  /** When they married and when it ended, as precisely as known: "April 4, 2008", "2015". */
+  start: string | null;
+  end: string | null;
+}
+
+export interface ProfileChild {
+  /** Their Wikidata item. */
+  id: string;
+  name: string;
+  /** Like a profile's; only for children with their own Wikipedia article. */
+  born: number | null;
+  died: number | null;
+  dead: boolean;
+  /** "age 12" (alive) or "aged 40" (at their death); null when their birth day isn't known. */
+  age: string | null;
 }
 
 /** `GET /query/profile` — null when the search doesn't name an article. */

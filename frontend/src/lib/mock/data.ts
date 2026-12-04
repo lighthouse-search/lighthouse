@@ -206,14 +206,18 @@ const profiles: Record<string, Profile> = {
         image: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/18/KendrickSZASPurs230725-144_%28cropped%29_desaturated.jpg/330px-KendrickSZASPurs230725-144_%28cropped%29_desaturated.jpg",
         url: "https://en.wikipedia.org/wiki/Kendrick_Lamar",
         facts: [
-            { label: "Born", value: "June 17, 1987, Compton (age 39)" },
-            { label: "Birth name", value: "Kendrick Lamar Duckworth" },
-            { label: "Other names", value: "K.Dot • Oklama • King Kendrick • Kung Fu Kenny" },
-            { label: "Occupations", value: "rapper, songwriter, record producer, pop singer, composer" }
+            { label: "Born", value: "June 17, 1987, Compton (age 39)", links: [] },
+            { label: "Birth name", value: "Kendrick Lamar Duckworth", links: [] },
+            { label: "Other names", value: "K.Dot • Oklama • King Kendrick • Kung Fu Kenny", links: [] },
+            { label: "Occupations", value: "rapper, songwriter, record producer, pop singer, composer", links: [] }
         ],
         born: 550886400000,
         died: null,
-        dead: false
+        dead: false,
+        spouses: [],
+        children: [],
+        parents: [],
+        members: []
     },
     "rust": {
         title: "Rust",
@@ -222,11 +226,15 @@ const profiles: Record<string, Profile> = {
         image: null,
         url: "https://en.wikipedia.org/wiki/Rust_(programming_language)",
         facts: [
-            { label: "Founded", value: "2015" }
+            { label: "Founded", value: "2015", links: [] }
         ],
         born: null,
         died: null,
-        dead: false
+        dead: false,
+        spouses: [],
+        children: [],
+        parents: [],
+        members: []
     }
 };
 

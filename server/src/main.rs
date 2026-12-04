@@ -32,6 +32,7 @@ pub mod globals {
     pub mod sites;
     pub mod search;
     pub mod text;
+    pub mod profile_import;
     pub mod wikipedia;
 }
 

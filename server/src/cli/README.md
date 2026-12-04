@@ -38,6 +38,7 @@ The `crawler` commands that run on a crawler VPS don't use the server config. Th
 | `create-account <email>` | server | Creates an account. |
 | `reset-password <email>` | server | Sets a new password and signs the account out everywhere. |
 | `crawl <url>...` | server | Adds URLs to the crawl queue. |
+| `profiles import <dump>` | server | Imports profiles from a Wikidata dump. |
 | `profiles clear <search>...` / `--all` | server | Clears cached Wikipedia profiles. |
 | `crawler keygen <id>` | server | Generates a crawler's keypair and adds its public key to the config. |
 | `crawler install` | crawler VPS | Installs Docker, pulls the crawl image, and installs the agent service. |
@@ -81,6 +82,19 @@ lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse
 
 Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
 
+### `profiles import <dump>`
+
+```
+lighthouse config=lighthouse.toml profiles import latest-all.json.gz
+bzcat latest-all.json.bz2 | lighthouse config=lighthouse.toml profiles import -
+```
+
+Imports a profile for every person and group (band, sports team, ...) on at least one Wikimedia project from a Wikidata JSON dump ([dumps.wikimedia.org/wikidatawiki/entities](https://dumps.wikimedia.org/wikidatawiki/entities/), `latest-all.json.gz`, refreshed weekly) into the search backend's `lighthouse-profiles-imported` index. Searches are matched against every name Wikidata has for them, including pseudonyms that Wikidata's own search doesn't look at ("rosie" finds Rosé). When several people share a name, the one with Wikipedia articles in the most languages wins.
+
+Servers only use the import with `import = true` under `[profiles]`. They fill in each imported profile's first sentences and image from Wikipedia the first time it's shown (people without an English article of their own have neither), rebuild it from the APIs once it's older than `cache_hours`, and still look up searches the import doesn't cover on Wikipedia.
+
+The dump is over 100 GB; it's read as it's unzipped, so it isn't unpacked to disk, but expect it to take hours. The items' facts name places and occupations, whose labels aren't in each item, so it also asks the Wikidata API for those (once per label). Importing again replaces the index's contents, and items no longer in the dump are deleted at the end.
+
 ### `profiles clear <search>...` / `profiles clear --all`
 
 ```
@@ -88,7 +102,7 @@ lighthouse config=lighthouse.toml profiles clear "kendrick lamar" [more searches
 lighthouse config=lighthouse.toml profiles clear --all
 ```
 
-Deletes cached Wikipedia profiles (the panel beside search results) from the search backend's `lighthouse-profiles` index, so the next search for them asks Wikipedia again. Searches are matched the way the server matches them, ignoring case and punctuation, so `"Kendrick Lamar!"` clears `kendrick lamar`. Searches that found no article are cached too, and cleared the same way. It takes effect immediately: servers don't keep profiles in memory.
+Deletes cached Wikipedia profiles (the panel beside search results) from the search backend's `lighthouse-profiles` index, so the next search for them asks Wikipedia again. Searches are matched the way the server matches them, ignoring case and punctuation, so `"Kendrick Lamar!"` clears `kendrick lamar`. Searches that found no article are cached too, and cleared the same way. Imported profiles with that name (or every one, with `--all`) aren't deleted but marked expired, so they're rebuilt from the APIs when next shown. It takes effect immediately: servers don't keep profiles in memory.
 
 ## Crawler commands
 
@@ -204,7 +218,7 @@ The crawler directory is `/etc/lighthouse/crawler` when running as root on Linux
 | [mod.rs](mod.rs) | The clap command definitions. |
 | [account.rs](account.rs) | `create-account` and `reset-password`. |
 | [crawler.rs](crawler.rs) | `crawler keygen`, `install`, `setup`, and the service commands. |
-| [profiles.rs](profiles.rs) | `profiles clear`. |
+| [profiles.rs](profiles.rs) | `profiles import`, `profiles clear`. |
 | [crawler_agent.rs](crawler_agent.rs) | `crawler run`: claiming jobs, minting tokens, running containers. |
 | [crawler_network.rs](crawler_network.rs) | The isolated container network and its firewall rules. |
 | [system.rs](system.rs) | Running commands, installing Docker, getting root. |

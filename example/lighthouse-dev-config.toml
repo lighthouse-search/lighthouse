@@ -57,3 +57,7 @@ wikipedia = true
 # What the server identifies as to Wikimedia. Wikimedia throttles user agents without contact details, so include a URL
 # or email. Default: [crawl] user_agent if it has one, otherwise one pointing at the Lighthouse project.
 # user_agent = "LighthouseBot/1.0 (+https://lighthouse.example.com/bot; admin@example.com)"
+# Also serve profiles imported from a Wikidata dump (`lighthouse profiles import`), which finds people by every name
+# Wikidata has for them (pseudonyms too), refreshed from Wikipedia as they expire. Needs room in OpenSearch for a few
+# million profiles. Searches the import doesn't cover are still looked up on Wikipedia. Default false.
+# import = true
