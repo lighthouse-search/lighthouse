@@ -56,15 +56,15 @@ pub const INDEX: &str = "lighthouse-profiles";
 const DEFAULT_CACHE_HOURS: u64 = 168;
 // Stored with each cached profile; ones stored with another version are looked up again. Bump it when what a
 // profile is (or who gets one) changes.
-const CACHE_VERSION: i64 = 23;
+const CACHE_VERSION: i64 = 25;
 // Longer than any article title someone would search for.
 const MAX_QUERY_LEN: usize = 100;
 const MAX_VALUES_PER_FACT: usize = 5;
 const MAX_EXTRACT_SENTENCES: usize = 2;
 // About how long the first sentences should be: another is only added while they're shorter, and not if it takes
 // them past MAX_EXTRACT_CHARS (a long one is left out, not cut off mid-sentence).
-const EXTRACT_TARGET_CHARS: usize = 150;
-const MAX_EXTRACT_CHARS: usize = 200;
+const EXTRACT_TARGET_CHARS: usize = 250;
+const MAX_EXTRACT_CHARS: usize = 300;
 const MAX_EXTRACT_LEN: usize = 600;
 // Where Wikipedia's summaries point images. Exact hosts, not *.wikimedia.org, which also has wikis serving HTML.
 const IMAGE_HOSTS: [&str; 2] = ["upload.wikimedia.org", "thumb.wikimedia.org"];
