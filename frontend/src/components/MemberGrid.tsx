@@ -9,7 +9,7 @@ import { useProfileImage } from "@/lib/profile-image";
 // "2010 - 2015", "2010 -" while they're still in it (as far as Wikidata says), or nothing without a start.
 function years({ start, end }: ProfileMember): string | null {
     if (start && end) { return `${start} - ${end}`; }
-    if (start) { return `${start} -`; }
+    // if (start) { return `${start} -`; }
     if (end) { return `until ${end}`; }
     return null;
 }

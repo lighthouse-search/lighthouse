@@ -56,7 +56,7 @@ pub const INDEX: &str = "lighthouse-profiles";
 const DEFAULT_CACHE_HOURS: u64 = 168;
 // Stored with each cached profile; ones stored with another version are looked up again. Bump it when what a
 // profile is (or who gets one) changes.
-const CACHE_VERSION: i64 = 21;
+const CACHE_VERSION: i64 = 22;
 // Longer than any article title someone would search for.
 const MAX_QUERY_LEN: usize = 100;
 const MAX_VALUES_PER_FACT: usize = 5;
@@ -858,7 +858,8 @@ pub(crate) async fn labels(ids: &[String]) -> Result<HashMap<String, String>, St
     for chunk in ids.chunks(50) {
         let entities = wikidata(&chunk.iter().map(String::as_str).collect::<Vec<_>>(), "labels").await?;
         for id in chunk {
-            if let Some(label) = non_empty(&entities[id]["labels"]["en"]["value"]) {
+            // Many people only have a multilingual label ("Karina", of aespa), no English one.
+            if let Some(label) = english(&entities[id]["labels"]) {
                 labels.insert(id.clone(), label);
             }
         }
@@ -1055,7 +1056,7 @@ pub(crate) fn values<'a>(claims: &'a Value, property: &str) -> Vec<&'a Value> {
 
 async fn wikidata(ids: &[&str], props: &str) -> Result<Value, String> {
     let url = Url::parse_with_params("https://www.wikidata.org/w/api.php", &[
-        ("action", "wbgetentities"), ("ids", &ids.join("|")), ("props", props), ("languages", "en"),
+        ("action", "wbgetentities"), ("ids", &ids.join("|")), ("props", props), ("languages", "en|mul"),
         ("format", "json"),
     ]).unwrap();
     Ok(get_json(url).await?["entities"].take())
@@ -1600,6 +1601,9 @@ mod live_tests {
         assert!(fact(&luxon, "Vice President").is_none());
         let one_direction = fetch("one direction", "one direction").await.unwrap().expect("a profile");
         assert_eq!(fact(&one_direction, "Years active").as_deref(), Some("2010 – 2016"));
+        let aespa = fetch("aespa", "aespa").await.unwrap().expect("a profile");
+        let names: Vec<&str> = aespa.members.iter().map(|member| member.name.as_str()).collect();
+        assert_eq!(names, ["Karina", "Giselle", "Winter", "Ning Ning"]);
         let zayn = one_direction.members.iter().find(|member| member.name == "Zayn Malik").expect("Zayn in One Direction");
         println!("{:?}", one_direction.members);
         assert_eq!((zayn.start, zayn.end), (Some(2010), Some(2015)));
