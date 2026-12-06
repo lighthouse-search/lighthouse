@@ -4,7 +4,7 @@ stringData:
   elastic_password:
 kind: Secret
 metadata:
-  name: dockerconfigjson-github-com
+  name: lighthouse-secrets
   namespace: lighthouse
 type: kubernetes.io/dockerconfigjson
 ---
