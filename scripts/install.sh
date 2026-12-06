@@ -9,10 +9,14 @@ INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
 
 err() { echo "error: $*" >&2; exit 1; }
 
-case "$(uname -s)-$(uname -m)" in
-	Linux-x86_64|Linux-amd64) ASSET="lighthouse-linux-x86_64.tar.gz" ;;
-	*) err "no prebuilt release for $(uname -s) $(uname -m); build from source instead" ;;
-esac
+# Asks a y/n question. It reads the terminal, not stdin, because stdin is this script when it's piped into bash.
+# With no terminal (CI, Docker builds) the answer is no.
+confirm() {
+	local answer=""
+	printf '%s y/n ' "$1" 2>/dev/null >/dev/tty || return 1
+	read -r answer 2>/dev/null </dev/tty || return 1
+	case "$answer" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
+}
 
 if command -v curl >/dev/null; then
 	fetch() { curl -fsSL "$1"; }
@@ -23,6 +27,35 @@ elif command -v wget >/dev/null; then
 else
 	err "curl or wget is required"
 fi
+
+# Node.js and Rust, for building Lighthouse from source. Both install per user, so they're checked in their usual
+# places too: this shell doesn't load the profile that puts them on PATH.
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+if ! command -v node >/dev/null && ! { [ -s "$NVM_DIR/nvm.sh" ] && (set +eu; . "$NVM_DIR/nvm.sh" && command -v node >/dev/null); }; then
+	if confirm "Do you want to install NodeJS?"; then
+		fetch "https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh" | bash
+		# nvm doesn't work under set -eu.
+		set +eu
+		. "$NVM_DIR/nvm.sh"
+		nvm install node
+		set -eu
+	fi
+fi
+if ! command -v cargo >/dev/null && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+	if confirm "Do you want to install Rust?"; then
+		# -y: they've just said yes, so skip rustup's own prompt.
+		if command -v curl >/dev/null; then
+			curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+		else
+			wget --https-only --secure-protocol=TLSv1_2 -qO- https://sh.rustup.rs | sh -s -- -y
+		fi
+	fi
+fi
+
+case "$(uname -s)-$(uname -m)" in
+	Linux-x86_64|Linux-amd64) ASSET="lighthouse-linux-x86_64.tar.gz" ;;
+	*) err "no prebuilt release for $(uname -s) $(uname -m); build from source instead" ;;
+esac
 
 if [ -z "${LIGHTHOUSE_VERSION:-}" ]; then
 	LIGHTHOUSE_VERSION="$(fetch "https://api.github.com/repos/$REPO/releases/latest" \

@@ -13,9 +13,10 @@ on:
       - 'v*'
     paths:
       - 'Dockerfile'
-      - 'src/**'
       - '.github/workflows/**'
-      - '**'
+      - 'frontend/**'
+      - 'server/**'
+      - 'crawling/**'
 
 permissions:
   contents: write   # GitHub releases

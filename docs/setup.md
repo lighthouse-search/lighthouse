@@ -1,8 +1,8 @@
 # Prerequisites
 - A search backend — either [OpenSearch](https://opensearch.org/downloads.html) (recommended)
-or [Elasticsearch](https://www.elastic.co/downloads/elasticsearch). Lighthouse speaks to both via the same REST API.
+or [Elasticsearch](https://www.elastic.co/downloads/elasticsearch).
 - [MySQL](https://www.mysql.com)
-- [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/) 22+
+- [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/)
 
 ### Prerequisites via Docker
 
