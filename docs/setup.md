@@ -1,21 +1,24 @@
 # Prerequisites
-- A search backend — either [Elasticsearch](https://www.elastic.co/downloads/elasticsearch) or [OpenSearch](https://opensearch.org/downloads.html). Lighthouse speaks to both via the same REST API.
+- A search backend — either [OpenSearch](https://opensearch.org/downloads.html) (recommended)
+or [Elasticsearch](https://www.elastic.co/downloads/elasticsearch). Lighthouse speaks to both via the same REST API.
 - [MariaDB](https://mariadb.com) (or MySQL)
 - [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/) 22+
 
 ### Prerequisites via Docker
 
-Here are some Docker commands that can quickly set up prerequisites for you. (**Please change ``MARIADB_ROOT_PASSWORD``!!**)
+Here are some Docker commands that can quickly set up prerequisites for you.
+
+#### [OpenSearch](https://hub.docker.com/r/opensearchproject/opensearch) (recommended)
+```
+docker run -d --name opensearch --net somenetwork -p 9200:9200 -p 9600:9600 -e "discovery.type=single-node" -e "OPENSEARCH_INITIAL_ADMIN_PASSWORD=YOUR_STRONG_PASSWORD" opensearchproject/opensearch:2
+```
+
 #### [Elasticsearch](https://hub.docker.com/_/elasticsearch)
 ```
 docker run -d --name elasticsearch --net somenetwork -p 9200:9200 -p 9300:9300 -e "discovery.type=single-node" elasticsearch:tag
 ```
 
-#### [OpenSearch](https://hub.docker.com/r/opensearchproject/opensearch)
-```
-docker run -d --name opensearch --net somenetwork -p 9200:9200 -p 9600:9600 -e "discovery.type=single-node" -e "OPENSEARCH_INITIAL_ADMIN_PASSWORD=YOUR_STRONG_PASSWORD" opensearchproject/opensearch:2
-```
-
+**Please change ``MARIADB_ROOT_PASSWORD``!!** :)
 #### [Mariadb](https://hub.docker.com/_/mariadb)
 ```
 docker run --detach --name some-mariadb --env MARIADB_ROOT_PASSWORD=my-secret-pw --env MARIADB_USER=myuser --env MARIADB_USER_PASSWORD mariadb:latest
@@ -24,21 +27,42 @@ docker run --detach --name some-mariadb --env MARIADB_ROOT_PASSWORD=my-secret-pw
 # Setup
 
 ## 1. Configure
-Copy [`example/lighthouse-dev-config.toml`](/example/lighthouse-dev-config.toml), point `[database.mysql]` at your database, and `[elasticsearch]` (or `[opensearch]`, with the same keys) at your search backend. Sensitive information (like passwords) is **never** stored in configurations: the config names an environment variable (`password_env`) and the value goes there.
-
+Edit this config and save it as lighthouse.toml
 ```
 export mysql_password="[YOUR_MYSQL_PASSWORD]" &&
 export smtp_password="[YOUR_SMTP_PASSWORD]" &&
-export search_password="[YOUR_SEARCH_PASSWORD]"
+export opensearch_password="[YOUR_OPENSEARCH_PASSWORD]"
 ```
 
 ```
+[features]
+reverse_proxy_authentication = true
+
+[metadata]
+hostname = ["YOUR_LIGHTHOUSE_HOSTNAME"]
+
 [database.mysql]
-username = "example-user"
+username = "YOUR_MYSQL_USERNAME"
 password_env = "mysql_password"
-hostname = "127.0.0.1"
+hostname = "YOUR_MYSQL_HOST"
 port = 3306
 database = "lighthouse"
+
+[opensearch]
+host = "https://YOUR_OPENSEARCH_HOSTNAME:YOUR_OPENSEARCH_PORT"
+username = "doadmin"
+password_env = "opensearch_password"   # the environment variable holding the password
+# ca_cert_path = "./certificates/opensearch.crt" # optional: validate the certificate against a private CA instead of the system's
+
+[sql.tables]
+user = "user"
+device = "device"
+magiclink = "magiclink"
+folder = "folder"
+item = "item"
+item_content = "item_content"
+keyword = "keyword"
+keyword_metadata = "keyword_metadata"
 ```
 
 ## 2. Run
@@ -50,14 +74,17 @@ wget -qO- https://raw.githubusercontent.com/lighthouse-search/lighthouse/main/sc
 ### Docker
 ```
 docker pull ghcr.io/lighthouse-search/lighthouse:latest
-docker run -d --name lighthouse -p 443:4459 -e "config=/config.toml" lighthouse:latest
+docker run -d --name lighthouse -p 443:4459 \
+  -e lighthouse_config="$(cat lighthouse.toml)" \
+  -e mysql_password -e smtp_password -e search_password \
+  ghcr.io/lighthouse-search/lighthouse:latest
 ```
 
 ### Kubernetes
 ```
 curl https://raw.githubusercontent.com/lighthouse-search/lighthouse/main/kubernetes/standard.yml -o standard.yaml
 ```
-Edit your Kubernetes config, when you're ready:
+Please edit your ``standard.yaml`` Kubernetes config. When you're ready to deploy:
 ```
 kubectl apply -f standard.yaml
 ```
