@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronLeft, faChevronRight } from "@fortawesome/free-solid-svg-icons";
 
-const arrowClass = "absolute top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-neutral-300 bg-white text-neutral-700 shadow-md hover:bg-neutral-100";
+// Touch screens swipe instead. On small screens the arrows sit inside the row's edges, as half outside them they'd be
+// past the page's side padding (off the screen, and scrolling the page sideways).
+const arrowClass = "absolute top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-neutral-300 bg-white text-neutral-700 shadow-md hover:bg-neutral-100 pointer-coarse:hidden";
 
 /** A row that scrolls sideways, with arrows to page through it, snapping to its items (give each `snap-start`). */
 export default function ScrollRow({ className = "", children }: { className?: string; children: ReactNode }) {
@@ -40,12 +42,12 @@ export default function ScrollRow({ className = "", children }: { className?: st
                 {children}
             </div>
             {canScroll.left && (
-                <button type="button" onClick={() => scroll(-1)} aria-label="Scroll left" className={`${arrowClass} left-0 -translate-x-1/2`}>
+                <button type="button" onClick={() => scroll(-1)} aria-label="Scroll left" className={`${arrowClass} left-1 sm:left-0 sm:-translate-x-1/2`}>
                     <FontAwesomeIcon icon={faChevronLeft} />
                 </button>
             )}
             {canScroll.right && (
-                <button type="button" onClick={() => scroll(1)} aria-label="Scroll right" className={`${arrowClass} right-0 translate-x-1/2`}>
+                <button type="button" onClick={() => scroll(1)} aria-label="Scroll right" className={`${arrowClass} right-1 sm:right-0 sm:translate-x-1/2`}>
                     <FontAwesomeIcon icon={faChevronRight} />
                 </button>
             )}

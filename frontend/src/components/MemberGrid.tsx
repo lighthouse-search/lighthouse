@@ -37,8 +37,9 @@ export default function MemberGrid({ members }: { members: ProfileMember[] }) {
     return (
         <div className="flex flex-col gap-y-1 pb-4">
             <h1 className="font-bold text-[18px]">Members</h1>
-            {/* Pulled left by the items' padding, so the first image lines up with the header. */}
-            <ScrollRow className="gap-x-[5px] -ml-[5px]">
+            {/* Pulled left by the items' padding, so the first image lines up with the header. Below lg (where it's the
+              page's full width) it runs on to the screen's edge, so a member cut off there shows there are more. */}
+            <ScrollRow className="gap-x-[5px] -ml-[5px] -mr-3.5 pr-3.5 lg:mr-0 lg:pr-0">
                 {members.map((member) => <MemberGridItem key={member.id} member={member} />)}
             </ScrollRow>
         </div>
