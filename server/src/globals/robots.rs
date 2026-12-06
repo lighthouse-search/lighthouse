@@ -224,6 +224,24 @@ pub fn user_agent() -> String {
         .to_string()
 }
 
+/// The contact in `user_agent` that's still a placeholder from the docs, if there is one: an email or URL at
+/// YOURDOMAIN, or at example.com/.org/.net (reserved for examples, RFC 2606). Sites like Wikimedia give crawlers they
+/// can contact higher rate limits, so a placeholder means someone forgot to put theirs in.
+pub fn placeholder_contact(user_agent: &str) -> Option<String> {
+    user_agent
+        .split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | ';' | ',' | '+' | '<' | '>'))
+        .find(|contact| {
+            let host = match contact.rsplit_once('@') {
+                Some((_, domain)) => domain,
+                None => contact.split_once("://").map(|(_, rest)| rest).unwrap_or(contact),
+            };
+            let host = host.split(['/', ':', '?', '#']).next().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
+            host.contains("yourdomain")
+                || ["example.com", "example.org", "example.net"].iter().any(|example| host == *example || host.ends_with(&format!(".{example}")))
+        })
+        .map(str::to_string)
+}
+
 // The product token robots.txt groups are matched against: the user agent up to its first '/' or space.
 pub fn product_token() -> String {
     let token: String = user_agent().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
@@ -341,6 +359,19 @@ mod tests {
 
     fn check(robots: &str, path: &str) -> Verdict {
         parse(robots).check("LighthouseBot", path, false)
+    }
+
+    #[test]
+    fn placeholder_contacts_are_caught() {
+        let placeholder = |ua: &str| placeholder_contact(ua);
+        assert_eq!(placeholder("LighthouseBot/1.0 (+YOU@YOURDOMAIN.com)").as_deref(), Some("YOU@YOURDOMAIN.com"));
+        assert_eq!(placeholder("LighthouseBot/1.0 (+https://lighthouse.example.com/bot)").as_deref(), Some("https://lighthouse.example.com/bot"));
+        assert_eq!(placeholder("LighthouseBot/1.0 (+https://idunno.org/bot; admin@example.com)").as_deref(), Some("admin@example.com"));
+        assert_eq!(placeholder("LighthouseBot/1.0 (+lighthouse.example.org/bot)").as_deref(), Some("lighthouse.example.org/bot"));
+        assert_eq!(placeholder("LighthouseBot/1.0 (+josh@idunno.org)"), None);
+        assert_eq!(placeholder("LighthouseBot/1.0 (+https://github.com/lighthouse-search/lighthouse)"), None);
+        assert_eq!(placeholder("LighthouseBot/1.0 (+me@myexample.com)"), None);
+        assert_eq!(placeholder("LighthouseBot/1.0"), None);
     }
 
     fn allowed(robots: &str, path: &str) -> bool {

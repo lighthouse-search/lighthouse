@@ -118,6 +118,17 @@ fn get_config() -> Result<Config, Box<dyn Error>> {
 
     let config: Config = toml::from_str(&config_value)?;
 
+    // Refuse example contact details in a user agent, rather than crawling (and asking Wikimedia) with them.
+    let user_agents = [
+        ("[crawl] user_agent", config.crawl.as_ref().and_then(|crawl| crawl.user_agent.as_deref())),
+        ("[profiles] user_agent", config.profiles.as_ref().and_then(|profiles| profiles.user_agent.as_deref())),
+    ];
+    for (name, user_agent) in user_agents {
+        if let Some(contact) = user_agent.and_then(crate::globals::robots::placeholder_contact) {
+            return Err(format!("{name} still has the example contact \"{contact}\" in it. Replace it with your own email or URL: sites like Wikimedia give crawlers they can contact higher rate limits.").into());
+        }
+    }
+
     Ok(config)
 }
 

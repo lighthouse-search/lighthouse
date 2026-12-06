@@ -54,6 +54,17 @@ username = "doadmin"
 password_env = "opensearch_password"   # the environment variable holding the password
 # ca_cert_path = "./certificates/opensearch.crt" # optional: validate the certificate against a private CA instead of the system's
 
+# Who can use the instance and join it.
+[access]
+require_signin = false   # true: searching only for signed-in accounts
+allow_signup = true      # false: no signups from the site (make accounts with: lighthouse create-account <email>)
+
+[crawl]
+allowed_domains = ["example.com", "en.wikipedia.org", "idunno.org"] # Omit this to index all domains.
+user_agent = "LighthouseBot/1.0 (+YOU@YOURDOMAIN.com)"   # your own email or URL: Lighthouse won't start with this placeholder
+robots_cache_hours = 24
+sitemap_refresh_hours = 168
+
 [sql.tables]
 user = "user"
 device = "device"
