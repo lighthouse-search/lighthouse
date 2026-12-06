@@ -1,7 +1,7 @@
 # Prerequisites
 - A search backend — either [OpenSearch](https://opensearch.org/downloads.html) (recommended)
 or [Elasticsearch](https://www.elastic.co/downloads/elasticsearch). Lighthouse speaks to both via the same REST API.
-- [MariaDB](https://mariadb.com) (or MySQL)
+- [MySQL](https://www.mysql.com)
 - [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/) 22+
 
 ### Prerequisites via Docker
@@ -18,10 +18,10 @@ docker run -d --name opensearch --net somenetwork -p 9200:9200 -p 9600:9600 -e "
 docker run -d --name elasticsearch --net somenetwork -p 9200:9200 -p 9300:9300 -e "discovery.type=single-node" elasticsearch:tag
 ```
 
-**Please change ``MARIADB_ROOT_PASSWORD``!!** :)
-#### [Mariadb](https://hub.docker.com/_/mariadb)
+**Please change ``MYSQL_ROOT_PASSWORD``!!** :)
+#### [MySQL](https://hub.docker.com/_/mysql)
 ```
-docker run --detach --name some-mariadb --env MARIADB_ROOT_PASSWORD=my-secret-pw --env MARIADB_USER=myuser --env MARIADB_USER_PASSWORD mariadb:latest
+docker run --detach --name some-mysql --env MYSQL_ROOT_PASSWORD=my-secret-pw --env MYSQL_USER=myuser --env MYSQL_PASSWORD=my-user-pw --env MYSQL_DATABASE=lighthouse mysql:latest
 ```
 
 # Setup
