@@ -46,6 +46,8 @@ pub enum Command {
     CreateAccount(account::CreateAccountArgs),
     /// Set a new password for an account and sign it out everywhere.
     ResetPassword(account::ResetPasswordArgs),
+    /// Make an account an admin (it can use the admin APIs), or take it away with --remove.
+    SetAdmin(account::SetAdminArgs),
     /// Cached Wikipedia profiles (the panel beside search results).
     Profiles(profiles::ProfilesArgs),
 }

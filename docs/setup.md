@@ -96,6 +96,12 @@ make create-account EMAIL=you@example.com CONFIG=../path/to/your-config.toml
 ```
 `make reset-password EMAIL=...` sets a new password for an account and signs it out everywhere.
 
+The admin APIs (`/api/native-v1/admin/*` and `account/list`) only work for admin accounts. Make yours one:
+```
+cd server && cargo run -- config=../path/to/your-config.toml set-admin you@example.com
+```
+(or pass `--admin` to `create-account`). Upgrading an existing database? Run [`sql/migrations/2026-12-06-account-admin.sql`](/sql/migrations/2026-12-06-account-admin.sql) first.
+
 ## 4. Add a crawler
 ### Linux
 It's recommended to run crawlers on an isolated system where you know what you're doing. Crawlers will execute webpages inside headless Firefox. While security precautions are taken...it is the internet.

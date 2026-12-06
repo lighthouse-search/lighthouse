@@ -20,8 +20,7 @@ pub struct AdminIndexListParams {
     pub me: Option<bool>,
 }
 
-// TODO: This isn't verifying administrator permissions.
-pub async fn admin_index_list(_auth: RequestAuthenticationOutput, Query(query_params): Query<AdminIndexListParams>) -> ApiResult {
+pub async fn admin_index_list(_auth: AdminAuthenticationOutput, Query(query_params): Query<AdminIndexListParams>) -> ApiResult {
     let AdminIndexListParams { ids, me: _ } = query_params;
     // TODO: This should have a dedicated function like video_get.
 
@@ -90,8 +89,7 @@ pub async fn admin_index_list(_auth: RequestAuthenticationOutput, Query(query_pa
     }))
 }
 
-// TODO: This isn't verifying administrator permissions.
-pub async fn admin_index_update(_auth: RequestAuthenticationOutput, Json(body): Json<AdminIndexUpdateBody>) -> ApiResult {
+pub async fn admin_index_update(_auth: AdminAuthenticationOutput, Json(body): Json<AdminIndexUpdateBody>) -> ApiResult {
     let actions = body.actions.clone().ok_or(ApiError::bad_request("body.actions is required."))?;
 
     let mut actions_create: Vec<AdminIndexUpdateAction> = Vec::new();

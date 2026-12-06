@@ -9,7 +9,8 @@ diesel::table! {
         pronouns -> Nullable<Text>,
         created -> Nullable<BigInt>,
         locked -> Nullable<Bool>,
-        suspended -> Nullable<Bool>
+        suspended -> Nullable<Bool>,
+        admin -> Bool
     }
 }
 

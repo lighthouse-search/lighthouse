@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     pronouns TEXT NULL,
     created BIGINT NULL,
     locked BOOLEAN NULL DEFAULT FALSE,
-    suspended BOOLEAN NULL DEFAULT FALSE
+    suspended BOOLEAN NULL DEFAULT FALSE,
+    -- Can use the admin APIs (/api/native-v1/admin/*, account/list).
+    admin BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 -- Password hashes live apart from accounts so they can't end up in an account response by accident.

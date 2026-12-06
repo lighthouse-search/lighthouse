@@ -1,9 +1,10 @@
-//! `lighthouse create-account` / `lighthouse reset-password` — account admin
+//! `lighthouse create-account` / `lighthouse reset-password` / `lighthouse set-admin` — account admin
 //! from the command line, using the same config and database as the server.
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Args;
 use diesel::prelude::*;
+use diesel::MysqlConnection;
 
 use crate::globals::auth::*;
 use crate::structs::*;
@@ -18,6 +19,9 @@ pub struct CreateAccountArgs {
     /// Generate a random password and print it, instead of prompting for one.
     #[arg(long)]
     pub generate: bool,
+    /// Make the account an admin (it can use the admin APIs).
+    #[arg(long)]
+    pub admin: bool,
 }
 
 #[derive(Args)]
@@ -26,6 +30,14 @@ pub struct ResetPasswordArgs {
     /// Generate a random password and print it, instead of prompting for one.
     #[arg(long)]
     pub generate: bool,
+}
+
+#[derive(Args)]
+pub struct SetAdminArgs {
+    pub email: String,
+    /// Take admin away instead.
+    #[arg(long)]
+    pub remove: bool,
 }
 
 // A new password: generated (and printed by the caller), or typed twice without echoing.
@@ -56,6 +68,36 @@ pub fn create(args: CreateAccountArgs) -> Result<()> {
     println!("Created {}, id {}", account.email.clone().unwrap_or_default(), account.id);
     if args.generate {
         println!("Password: {}", password);
+    }
+    if args.admin {
+        account_admin_set(&mut db, &account.id, true).context("Created the account, but couldn't make it an admin")?;
+        println!("It's an admin.");
+    }
+    Ok(())
+}
+
+fn account_admin_set(db: &mut MysqlConnection, account_id: &str, admin: bool) -> QueryResult<usize> {
+    diesel::update(accounts::table.filter(accounts::id.eq(account_id)))
+    .set(accounts::admin.eq(admin))
+    .execute(db)
+}
+
+pub fn set_admin(args: SetAdminArgs) -> Result<()> {
+    let mut db = crate::DB_POOL.get().context("Couldn't connect to the database")?;
+
+    let account_id: String = accounts::table
+    .filter(accounts::email.eq(normalise_email(&args.email)))
+    .select(accounts::id)
+    .first(&mut db)
+    .optional()
+    .context("Database error")?
+    .ok_or(anyhow!("No account found for \"{}\".", args.email))?;
+
+    account_admin_set(&mut db, &account_id, !args.remove).context("Database error")?;
+    if args.remove {
+        println!("{} (id {}) is no longer an admin.", args.email, account_id);
+    } else {
+        println!("{} (id {}) is now an admin.", args.email, account_id);
     }
     Ok(())
 }

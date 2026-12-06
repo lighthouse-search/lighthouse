@@ -23,7 +23,7 @@ It needs glibc 2.36+ (Debian 12+, Ubuntu 23.04+), the MariaDB/MySQL client libra
 
 ## Config
 
-Commands that need the server's config (`serve`, `create-account`, `reset-password`, `profiles`, `crawler keygen`) read it from:
+Commands that need the server's config (`serve`, `create-account`, `reset-password`, `set-admin`, `profiles`, `crawler keygen`) read it from:
 
 - `config=<path>`, `--config <path>` or `--config=<path>`, or
 - the whole TOML in the `lighthouse_config` environment variable (Docker/Kubernetes).
@@ -37,6 +37,7 @@ The `crawler` commands that run on a crawler VPS don't use the server config. Th
 | `serve` | server | Runs the API server (the default). |
 | `create-account <email>` | server | Creates an account. |
 | `reset-password <email>` | server | Sets a new password and signs the account out everywhere. |
+| `set-admin <email>` | server | Makes an account an admin (`--remove` takes it away). |
 | `crawl <url>...` | server | Adds URLs to the crawl queue. |
 | `profiles import <dump>` | server | Imports profiles from a Wikidata dump. |
 | `profiles clear <search>...` / `--all` | server | Clears cached Wikipedia profiles. |
@@ -57,7 +58,7 @@ Listens on `LIGHTHOUSE_ADDRESS` (default `0.0.0.0:4459`; `lighthouse_port` is st
 ### `create-account <email>`
 
 ```
-lighthouse config=lighthouse.toml create-account someone@example.com [--name "Someone"] [--generate]
+lighthouse config=lighthouse.toml create-account someone@example.com [--name "Someone"] [--generate] [--admin]
 ```
 
 Works even when signups are closed (`[access] allow_signup = false`). It prompts twice for the password without showing it. `--generate` creates a random password instead and prints it.
@@ -73,6 +74,14 @@ lighthouse config=lighthouse.toml reset-password someone@example.com [--generate
 Sets a new password, prompted for or generated with `--generate`. It also signs the account out on every device.
 
 Make target: `make reset-password EMAIL=someone@example.com CONFIG=...`
+
+### `set-admin <email>`
+
+```
+lighthouse config=lighthouse.toml set-admin someone@example.com [--remove]
+```
+
+Makes the account an admin, so it can use the admin APIs (`/api/native-v1/admin/*` and `account/list`). `--remove` takes admin away. Either way it applies to the account's next request; it doesn't need to sign in again.
 
 ### `crawl <url>...`
 

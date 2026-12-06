@@ -176,6 +176,15 @@ pub struct RequestAuthenticationOutput {
     pub device_id: String
 }
 
+// A signed-in account with accounts.admin set. Taking this instead of RequestAuthenticationOutput makes a handler
+// admin-only: anyone else gets a 403 (main.rs).
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+pub struct AdminAuthenticationOutput {
+    pub account_id: String,
+    pub device_id: String
+}
+
 // A request signed by a crawler VPS's key (keyid "crawler:<id>"). See globals/auth.rs.
 #[derive(Clone, Debug)]
 pub struct CrawlerAuthenticationOutput {
@@ -194,6 +203,7 @@ pub struct Accounts {
     pub created: Option<i64>,
     pub locked: Option<bool>,
     pub suspended: Option<bool>,
+    pub admin: bool,
 }
 
 impl Accounts {

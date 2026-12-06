@@ -22,8 +22,7 @@ pub async fn account_me(auth: RequestAuthenticationOutput) -> ApiResult {
     }))
 }
 
-// TODO: This isn't verifying administrator permissions; any signed-in account can list every account.
-pub async fn account_list(_auth: RequestAuthenticationOutput) -> ApiResult {
+pub async fn account_list(_auth: AdminAuthenticationOutput) -> ApiResult {
     let mut db = crate::DB_POOL.get()?;
 
     let account_result: Vec<Accounts> = accounts::table

@@ -135,6 +135,7 @@ fn main() {
         Some(Command::Crawler(args)) => cli::crawler::run(args, cli.config.as_deref()),
         Some(Command::CreateAccount(args)) => cli::account::create(args),
         Some(Command::ResetPassword(args)) => cli::account::reset_password(args),
+        Some(Command::SetAdmin(args)) => cli::account::set_admin(args),
         Some(Command::Profiles(args)) => cli::profiles::run(args),
     };
 
@@ -187,6 +188,29 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestAuthenticationOutput {
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         parts.extensions.get::<RequestAuthenticationOutput>().cloned().ok_or(ApiError::unauthorized())
+    }
+}
+
+// Admin-only handlers take this instead: the account behind the signature has to have accounts.admin set. It's
+// looked up on every request, so taking admin away applies straight away.
+impl<S: Send + Sync> FromRequestParts<S> for AdminAuthenticationOutput {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        use diesel::prelude::*;
+        use crate::tables::accounts;
+
+        let auth = <RequestAuthenticationOutput as FromRequestParts<S>>::from_request_parts(parts, state).await?;
+        let mut db = DB_POOL.get()?;
+        let admin: Option<bool> = accounts::table
+        .filter(accounts::id.eq(&auth.account_id))
+        .select(accounts::admin)
+        .first(&mut db)
+        .optional()?;
+        if admin != Some(true) {
+            return Err(ApiError::forbidden("This needs an admin account."));
+        }
+        Ok(AdminAuthenticationOutput { account_id: auth.account_id, device_id: auth.device_id })
     }
 }
 

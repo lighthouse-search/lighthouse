@@ -152,6 +152,7 @@ pub async fn create_account(db: &mut MysqlConnection, email: &str, name: Option<
         created: Some(now_ms()),
         locked: Some(false),
         suspended: Some(false),
+        admin: false,
     };
     db.transaction::<_, diesel::result::Error, _>(|db| {
         diesel::insert_into(accounts::table).values(&account).execute(db)?;

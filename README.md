@@ -5,7 +5,7 @@
 With a concern of search engines being controlled by a handful of companies ([theguardian.com: Google facilitated Russia and China’s censorship requests](https://www.theguardian.com/world/2025/feb/15/google-helped-facilitate-russia-china-censorship-requests)) I've started building Lighthouse as an open-source Search Engine.
 
 ## Setup
-Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
+[Instructions for starting Lighthouse](/docs/setup.md).
 
 ## Screenshots
 <img width="2880" height="1570" alt="Screenshot 2026-12-04 at 15-01-38 Lighthouse" src="https://github.com/user-attachments/assets/5804d05d-f3d9-4926-b82c-4f73858c342e" />
@@ -27,15 +27,6 @@ Instructions for starting Lighthouse: [setup.md](/docs/setup.md).
 - [RFC 9421 HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421) (ed25519) for authenticating requests, as in [Guard](https://github.com/lighthouse-search/guard)
 - [MySQL](https://www.mysql.com/)
 
-## TODO (before beta)
-- Add comprehensive search filters.
-- Add E-mail web client/service.
-- Add file storage.
-- Integrate Openstreetmap into /maps.
-- Atprotocol login for federated identity, e.g. cross-server document sharing.
-- Finish admin APIs / Admin permissions: the admin and account list APIs are open to any signed-in account.
-- Mark crawl jobs that fail (or whose container times out) as failed, instead of leaving them `crawling`.
-
 ## Contribute
-Instructions for creating dev environment: [setup.md](/docs/setup.md).
+[Instructions for creating dev environment](/docs/dev-environment.md).
 
