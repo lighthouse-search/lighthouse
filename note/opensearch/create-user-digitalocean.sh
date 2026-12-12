@@ -96,3 +96,6 @@ if [[ -n "$password" ]]; then
 else
   echo "No password in the response; find it on the cluster's Users page in the DigitalOcean control panel"
 fi
+echo
+echo "This user can't create indices: create Lighthouse's once as the admin with"
+echo "  lighthouse config=lighthouse.toml indices create --username doadmin"

@@ -16,6 +16,7 @@ pub mod crawl;
 pub mod crawler;
 mod crawler_agent;
 mod crawler_network;
+pub mod indices;
 pub mod profiles;
 mod system;
 
@@ -50,4 +51,6 @@ pub enum Command {
     SetAdmin(account::SetAdminArgs),
     /// Cached Wikipedia profiles (the panel beside search results).
     Profiles(profiles::ProfilesArgs),
+    /// Lighthouse's own OpenSearch indices (the profile cache, per-site crawl state, imported profiles).
+    Indices(indices::IndicesArgs),
 }

@@ -55,16 +55,26 @@ fn section(backend: SearchBackend) -> &'static str {
     }
 }
 
-pub static CLIENT: Lazy<OpenSearch> = Lazy::new(|| {
+pub static CLIENT: Lazy<OpenSearch> = Lazy::new(|| client(None));
+
+/// A client for the configured backend signed in as another user than the config's, e.g. an admin for
+/// `lighthouse indices create`.
+pub fn client_as(username: String, password: String) -> OpenSearch {
+    client(Some(Credentials::Basic(username, password)))
+}
+
+fn client(credentials: Option<Credentials>) -> OpenSearch {
     let (backend, config) = search_config();
     let name = section(backend);
     log::info!("Search backend: {:?}", backend);
 
-    let password_env = config.password_env.unwrap_or_else(|| panic!("config.{}.password_env is missing.", name));
-    let password = environment_variables::get(&password_env)
-        .unwrap_or_else(|| panic!("The environment variable named by config.{}.password_env ('{}') is missing.", name, password_env));
-    let username = config.username.unwrap_or_else(|| panic!("config.{}.username is missing.", name));
-    let credentials = Credentials::Basic(username, password);
+    let credentials = credentials.unwrap_or_else(|| {
+        let password_env = config.password_env.unwrap_or_else(|| panic!("config.{}.password_env is missing.", name));
+        let password = environment_variables::get(&password_env)
+            .unwrap_or_else(|| panic!("The environment variable named by config.{}.password_env ('{}') is missing.", name, password_env));
+        let username = config.username.unwrap_or_else(|| panic!("config.{}.username is missing.", name));
+        Credentials::Basic(username, password)
+    });
 
     let host = config.host.unwrap_or_else(|| panic!("config.{}.host is missing.", name));
     let url = Url::parse(&host).unwrap_or_else(|e| panic!("config.{}.host isn't a URL: {}", name, e));
@@ -99,4 +109,4 @@ pub static CLIENT: Lazy<OpenSearch> = Lazy::new(|| {
         .expect("Failed to build search transport.");
 
     OpenSearch::new(transport)
-});
+}

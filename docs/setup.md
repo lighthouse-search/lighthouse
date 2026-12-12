@@ -76,6 +76,15 @@ keyword = "keyword"
 keyword_metadata = "keyword_metadata"
 ```
 
+### A limited OpenSearch user (recommended)
+The server only needs to read and write documents in the `lighthouse-*` indices, so it doesn't have to run as `doadmin`. Give it a user with read and write access to them alone (on DigitalOcean, `readwrite` on `lighthouse-.*`: see [note/opensearch/create-user-digitalocean.sh](../note/opensearch/create-user-digitalocean.sh)) and put that user in `[opensearch]`.
+
+That user can't create indices, so create Lighthouse's own ones (the profile cache, per-site crawl state and imported profiles) once as the admin, with their mappings:
+```
+lighthouse config=lighthouse.toml indices create --username doadmin
+```
+Until they're there, the server logs `the lighthouse-... index is missing` and skips saving to them: searches still work, but Wikipedia profiles aren't cached and robots.txt files are fetched again.
+
 ## 2. Run
 ### Linux
 Install the latest release into `/usr/local/bin`:

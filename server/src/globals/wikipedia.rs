@@ -38,17 +38,16 @@
 // contact Wikimedia either. Only images on Wikimedia's image hosts are fetched, so it can't proxy anything else.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use once_cell::sync::Lazy;
-use opensearch::indices::{IndicesCreateParts, IndicesExistsParts};
 use opensearch::{DeleteByQueryParts, DeleteParts, GetParts, IndexParts};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use url::Url;
 
 use crate::global::now_ms;
+use crate::globals::indices::Index;
 use crate::globals::profile_import;
 use crate::{CONFIG_VALUE, ES};
 
@@ -319,48 +318,22 @@ pub async fn profile(query: &str) -> Result<Option<Profile>, String> {
 
 // --- the OpenSearch cache -------------------------------------------------
 
-static INDEX_READY: AtomicBool = AtomicBool::new(false);
-
-// Creates the index (with the profile stored but not searched) if it isn't there.
-async fn ensure_index() -> Result<(), String> {
-    if INDEX_READY.load(Ordering::Relaxed) {
-        return Ok(());
+// With the profile stored but not searched.
+pub static CACHE: Index = Index::new(INDEX, || json!({
+    "dynamic": false,
+    "properties": {
+        "query": { "type": "keyword" },
+        "profile": { "type": "object", "enabled": false },
+        "fetched": { "type": "long" }
     }
-    let exists = ES.indices().exists(IndicesExistsParts::Index(&[INDEX])).send().await.map_err(|e| e.to_string())?.status_code();
-    // Only a 404 means it's missing: anything else (e.g. a 403 for a user without indices:admin/get) isn't a reason
-    // to try creating it.
-    if exists.as_u16() != 404 && !exists.is_success() {
-        return Err(format!("couldn't check the {INDEX} index exists ({exists})"));
-    }
-    if exists.as_u16() == 404 {
-        let response = ES.indices().create(IndicesCreateParts::Index(INDEX))
-            .body(json!({
-                "mappings": {
-                    "dynamic": false,
-                    "properties": {
-                        "query": { "type": "keyword" },
-                        "profile": { "type": "object", "enabled": false },
-                        "fetched": { "type": "long" }
-                    }
-                }
-            }))
-            .send().await.map_err(|e| e.to_string())?;
-        let status = response.status_code();
-        let body = response.text().await.unwrap_or_default();
-        // Another server may have just created it.
-        if !status.is_success() && !body.contains("resource_already_exists_exception") {
-            return Err(format!("couldn't create the {INDEX} index ({status}): {body}"));
-        }
-    }
-    INDEX_READY.store(true, Ordering::Relaxed);
-    Ok(())
-}
+}));
 
 // When the search's profile was fetched (ms since the epoch) and the profile (None for no article), if it's stored.
 async fn stored(key: &str) -> Result<Option<(i64, Option<Profile>)>, String> {
     let response = ES.get(GetParts::IndexId(INDEX, key)).send().await.map_err(|e| e.to_string())?;
     let status = response.status_code();
     if status.as_u16() == 404 {
+        CACHE.not_found(response).await;
         return Ok(None);
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;
@@ -379,7 +352,9 @@ async fn stored(key: &str) -> Result<Option<(i64, Option<Profile>)>, String> {
 }
 
 async fn store(key: &str, profile: &Option<Profile>) -> Result<(), String> {
-    ensure_index().await?;
+    if !CACHE.ready().await? {
+        return Ok(());
+    }
     let response = ES.index(IndexParts::IndexId(INDEX, key))
         .body(json!({ "query": key, "profile": profile, "fetched": now_ms(), "version": CACHE_VERSION }))
         .send().await.map_err(|e| e.to_string())?;
@@ -400,6 +375,7 @@ pub async fn forget(query: &str) -> Result<bool, String> {
     let response = ES.delete(DeleteParts::IndexId(INDEX, &key)).send().await.map_err(|e| e.to_string())?;
     let status = response.status_code();
     if status.as_u16() == 404 {
+        CACHE.not_found(response).await;
         return Ok(false);
     }
     if !status.is_success() {
@@ -418,6 +394,7 @@ pub async fn forget_all() -> Result<u64, String> {
     let status = response.status_code();
     // No index: nothing's been cached yet.
     if status.as_u16() == 404 {
+        CACHE.not_found(response).await;
         return Ok(0);
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;

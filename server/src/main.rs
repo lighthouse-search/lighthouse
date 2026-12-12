@@ -26,6 +26,7 @@ pub mod globals {
     pub mod crawl_token;
     pub mod environment_variables;
     pub mod http_signature;
+    pub mod indices;
     pub mod outbound;
     pub mod robots;
     pub mod sitemaps;
@@ -148,6 +149,7 @@ fn main() {
         Some(Command::ResetPassword(args)) => cli::account::reset_password(args),
         Some(Command::SetAdmin(args)) => cli::account::set_admin(args),
         Some(Command::Profiles(args)) => cli::profiles::run(args),
+        Some(Command::Indices(args)) => cli::indices::run(args),
     };
 
     if let Err(err) = result {

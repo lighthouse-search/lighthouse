@@ -33,7 +33,6 @@ use std::io::BufRead;
 use std::marker::PhantomData;
 use std::time::Duration;
 
-use opensearch::indices::{IndicesCreateParts, IndicesExistsParts};
 use opensearch::{BulkOperation, BulkParts, DeleteByQueryParts, SearchParts, UpdateByQueryParts, UpdateParts};
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
@@ -41,10 +40,24 @@ use serde_json::{json, Map, Value};
 use url::Url;
 
 use crate::global::now_ms;
+use crate::globals::indices::Index;
 use crate::globals::wikipedia::{self, normalise, values, without_disambiguator, Child, Profile, GROUP_CLASSES, HUMAN};
 use crate::{CONFIG_VALUE, ES};
 
 pub const INDEX: &str = "lighthouse-profiles-imported";
+// With the profile stored but not searched.
+pub static IMPORTED: Index = Index::new(INDEX, || json!({
+    "dynamic": false,
+    "properties": {
+        "names": { "type": "keyword" },
+        "title": { "type": "keyword", "index": false },
+        "sitelinks": { "type": "integer" },
+        "profile": { "type": "object", "enabled": false },
+        "filled": { "type": "boolean" },
+        "fetched": { "type": "long" },
+        "imported": { "type": "long" }
+    }
+}));
 const BATCH: usize = 500;
 // Longer names are nobody's search (wikipedia.rs doesn't look up searches over 100 characters).
 const MAX_NAME_LEN: usize = 100;
@@ -71,6 +84,7 @@ pub async fn profile(key: &str) -> Result<Option<Option<Profile>>, String> {
     let status = response.status_code();
     // Never imported.
     if status.as_u16() == 404 {
+        IMPORTED.not_found(response).await;
         return Ok(None);
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;
@@ -144,6 +158,7 @@ pub async fn expire(key: Option<&str>) -> Result<u64, String> {
         .send().await.map_err(|e| e.to_string())?;
     let status = response.status_code();
     if status.as_u16() == 404 {
+        IMPORTED.not_found(response).await;
         return Ok(0);
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;
@@ -175,7 +190,9 @@ struct Families {
 pub async fn import(dump: impl BufRead) -> Result<Imported, String> {
     let started = now_ms();
     let classes = group_classes().await?;
-    ensure_index().await?;
+    if !IMPORTED.ready().await? {
+        return Err(format!("the {INDEX} index is missing and this user can't create it: run `lighthouse indices create --username <admin>` first"));
+    }
 
     let mut imported = Imported { read: 0, kept: 0, removed: 0 };
     let mut labels = Labels::default();
@@ -235,40 +252,6 @@ async fn group_classes() -> Result<HashSet<String>, String> {
         return Err("the Wikidata Query Service didn't list the group classes".to_string());
     }
     Ok(classes)
-}
-
-async fn ensure_index() -> Result<(), String> {
-    let exists = ES.indices().exists(IndicesExistsParts::Index(&[INDEX])).send().await.map_err(|e| e.to_string())?.status_code();
-    if exists.is_success() {
-        return Ok(());
-    }
-    // Only a 404 means it's missing: anything else (e.g. a 403 for a user without indices:admin/get) isn't a reason
-    // to try creating it.
-    if exists.as_u16() != 404 {
-        return Err(format!("couldn't check the {INDEX} index exists ({exists})"));
-    }
-    let response = ES.indices().create(IndicesCreateParts::Index(INDEX))
-        .body(json!({
-            "mappings": {
-                "dynamic": false,
-                "properties": {
-                    "names": { "type": "keyword" },
-                    "title": { "type": "keyword", "index": false },
-                    "sitelinks": { "type": "integer" },
-                    "profile": { "type": "object", "enabled": false },
-                    "filled": { "type": "boolean" },
-                    "fetched": { "type": "long" },
-                    "imported": { "type": "long" }
-                }
-            }
-        }))
-        .send().await.map_err(|e| e.to_string())?;
-    let status = response.status_code();
-    if !status.is_success() {
-        let body = response.text().await.unwrap_or_default();
-        return Err(format!("couldn't create the {INDEX} index ({status}): {body}"));
-    }
-    Ok(())
 }
 
 // The English labels of the items facts name, looked up as they're first needed. Places and occupations repeat a lot,

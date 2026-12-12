@@ -91,6 +91,14 @@ lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse
 
 Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
 
+### `indices create`
+
+```
+lighthouse config=lighthouse.toml indices create --username doadmin
+```
+
+Creates Lighthouse's own indices in the search backend, with their mappings: `lighthouse-profiles` (cached Wikipedia profiles), `lighthouse-sites` (per-site crawl state) and `lighthouse-profiles-imported` (`profiles import`). Ones that are already there are left alone. `--username` creates them as another user than the config's, prompting for its password, so the server's own user only needs to read and write documents (e.g. `readwrite` on `lighthouse-.*`). Servers whose user may create indices make them on first use, so there it's optional.
+
 ### `profiles import <dump>`
 
 ```
