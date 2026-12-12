@@ -326,8 +326,13 @@ async fn ensure_index() -> Result<(), String> {
     if INDEX_READY.load(Ordering::Relaxed) {
         return Ok(());
     }
-    let exists = ES.indices().exists(IndicesExistsParts::Index(&[INDEX])).send().await.map_err(|e| e.to_string())?;
-    if !exists.status_code().is_success() {
+    let exists = ES.indices().exists(IndicesExistsParts::Index(&[INDEX])).send().await.map_err(|e| e.to_string())?.status_code();
+    // Only a 404 means it's missing: anything else (e.g. a 403 for a user without indices:admin/get) isn't a reason
+    // to try creating it.
+    if exists.as_u16() != 404 && !exists.is_success() {
+        return Err(format!("couldn't check the {INDEX} index exists ({exists})"));
+    }
+    if exists.as_u16() == 404 {
         let response = ES.indices().create(IndicesCreateParts::Index(INDEX))
             .body(json!({
                 "mappings": {

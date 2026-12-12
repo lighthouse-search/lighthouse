@@ -238,9 +238,14 @@ async fn group_classes() -> Result<HashSet<String>, String> {
 }
 
 async fn ensure_index() -> Result<(), String> {
-    let exists = ES.indices().exists(IndicesExistsParts::Index(&[INDEX])).send().await.map_err(|e| e.to_string())?;
-    if exists.status_code().is_success() {
+    let exists = ES.indices().exists(IndicesExistsParts::Index(&[INDEX])).send().await.map_err(|e| e.to_string())?.status_code();
+    if exists.is_success() {
         return Ok(());
+    }
+    // Only a 404 means it's missing: anything else (e.g. a 403 for a user without indices:admin/get) isn't a reason
+    // to try creating it.
+    if exists.as_u16() != 404 {
+        return Err(format!("couldn't check the {INDEX} index exists ({exists})"));
     }
     let response = ES.indices().create(IndicesCreateParts::Index(INDEX))
         .body(json!({
