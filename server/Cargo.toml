@@ -15,24 +15,24 @@ axum = "0.8.9"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 anyhow = "1.0.105"
 tower-http = { version = "0.7.1", features = ["cors", "catch-panic", "fs"] }
-rand = "0.10.4"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+rand = "0.10.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 url = "2.5.9"
-lettre = "0.11.24"
+lettre = "0.11.26"
 once_cell = "1.21.4"
 toml = "1.2.3"
-diesel = { version = "2.4.0", features = ["mysql", "r2d2"] }
+diesel = { version = "2.4.1", features = ["mysql", "r2d2"] }
 # Pinned so diesel uses 0.5.x, which ships bindings for MySQL 9.x client libraries (0.4.x panics on them), as in Guard and Sydney.
 mysqlclient-sys = { version = "0.5.5" }
-tokio = { version = "1.54.1", features = ["full"] }
+tokio = { version = "1.54.2", features = ["full"] }
 opensearch = "2.4.0"
 uuid = { version = "1.29.3", features = ["v4", "fast-rng", "macro-diagnostics"] }
 log = "0.4.35"
-env_logger = "0.11.12"
+env_logger = "0.11.13"
 # Password hashing (Argon2id, with a random salt per password) and reset token hashing.
 argon2 = "0.6.0"
-sha2 = "0.11.2"
+sha2 = "0.11.3"
 base64 = "0.23.1"
 # RFC 9421 HTTP Message Signatures from enrolled devices (src/globals/http_signature.rs).
 ed25519-dalek = "3.0.0"

@@ -12,27 +12,47 @@
 # Runs natively on the BUILD host (fast, no emulation) but downloads the
 # geckodriver build matching the TARGET architecture, so the binary copied into
 # the runtime stage is correct for both amd64 and arm64. TARGETARCH/BUILDPLATFORM
-# are provided automatically by BuildKit.
-FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS gecko
+# are provided automatically by BuildKit; pick the architecture with
+# `docker build --platform linux/arm64` (or linux/amd64), not by overriding
+# TARGETARCH, so the runtime stage below is built for the same one.
+#
+# Optional build args:
+#   GECKODRIVER_VERSION  a release tag (e.g. v0.37.1), or `latest` (default),
+#                        which is resolved from GitHub at build time. A cached
+#                        build keeps the version it resolved; rebuild with
+#                        --no-cache-filter gecko to pick up a newer release.
+#   GECKODRIVER_ARCH     the release asset's architecture (linux64,
+#                        linux-aarch64, ...), if it shouldn't follow TARGETARCH.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS gecko
 ARG TARGETARCH
-ARG GECKODRIVER_VERSION=v0.34.0
+ARG GECKODRIVER_VERSION=latest
+ARG GECKODRIVER_ARCH=
 RUN set -eux; \
-    case "$TARGETARCH" in \
-      amd64) gecko_arch=linux64 ;; \
-      arm64) gecko_arch=linux-aarch64 ;; \
-      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
+    gecko_arch="$GECKODRIVER_ARCH"; \
+    if [ -z "$gecko_arch" ]; then \
+      case "$TARGETARCH" in \
+        amd64) gecko_arch=linux64 ;; \
+        arm64) gecko_arch=linux-aarch64 ;; \
+        *) echo "unsupported TARGETARCH: ${TARGETARCH} (set GECKODRIVER_ARCH)" >&2; exit 1 ;; \
+      esac; \
+    fi; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates wget; \
-    wget -qO /tmp/gecko.tar.gz \
-      "https://github.com/mozilla/geckodriver/releases/download/${GECKODRIVER_VERSION}/geckodriver-${GECKODRIVER_VERSION}-${gecko_arch}.tar.gz"; \
+    apt-get install -y --no-install-recommends ca-certificates curl; \
+    version="$GECKODRIVER_VERSION"; \
+    if [ "$version" = latest ]; then \
+      # releases/latest redirects to releases/tag/<tag>; no API token or rate limit.
+      version="$(basename "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/mozilla/geckodriver/releases/latest)")"; \
+    fi; \
+    echo "geckodriver ${version} (${gecko_arch})"; \
+    curl -fsSL -o /tmp/gecko.tar.gz \
+      "https://github.com/mozilla/geckodriver/releases/download/${version}/geckodriver-${version}-${gecko_arch}.tar.gz"; \
     tar -xzf /tmp/gecko.tar.gz -C /usr/local/bin; \
     chmod +x /usr/local/bin/geckodriver
 
 # --- runtime ----------------------------------------------------------------
 # No platform pin: BuildKit builds this stage once per requested target
 # platform. firefox-esr ships for both amd64 and arm64 in Debian.
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -48,7 +68,7 @@ RUN apt-get update && \
       tini \
       libgtk-3-0 \
       libdbus-glib-1-2 \
-      libasound2 && \
+      libasound2t64 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

@@ -1347,7 +1347,7 @@ mod tests {
         assert_eq!(first_sentences(xg), "XG is a Japanese vocal group formed by Xgalx, a subsidiary of Avex, consisting of seven members: Jurin, Chisa, \
             Hinata, Harvey, Juria, Maya, and Cocona.");
         // A short first sentence doesn't get a second that would make it too long.
-        let long = format!("Lisa is a Thai rapper. {}.", "And more ".repeat(25).trim());
+        let long = format!("Lisa is a Thai rapper. {}.", "And more ".repeat(MAX_EXTRACT_CHARS / 9).trim());
         assert_eq!(first_sentences(&long), "Lisa is a Thai rapper.");
         assert_eq!(first_sentences("Lisa is a Thai rapper. She is in Blackpink."), "Lisa is a Thai rapper. She is in Blackpink.");
     }

@@ -12,20 +12,20 @@
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@fortawesome/react-fontawesome": "^3.5.0",
     "@oracularhades/lighthouse": "file:lighthouse-npm",
-    "@tailwindcss/postcss": "^4.3.0",
-    "next": "16.2.6",
-    "postcss": "^8.5.15",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "tailwindcss": "^4.3.0"
+    "@tailwindcss/postcss": "^4.3.5",
+    "next": "16.5.1",
+    "postcss": "^8.5.35",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "^4.3.5"
   },
   "engines": {
     "node": ">=22.18.0"
   },
   "devDependencies": {
-    "@types/node": "^24.10.1",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "typescript": "~5.9.3"
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "~7.0.2"
   }
 }

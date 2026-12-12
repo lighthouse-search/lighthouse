@@ -22,6 +22,10 @@ services:
       # paths resolve (see the header comment in the Dockerfile).
       context: ../..
       dockerfile: crawling/crawler/firefox-agent/Dockerfile
+      # Optional overrides from .env (see the Dockerfile's gecko stage).
+      args:
+        GECKODRIVER_VERSION: ${GECKODRIVER_VERSION:-latest}
+        GECKODRIVER_ARCH: ${GECKODRIVER_ARCH:-}
     image: lighthouse-crawler:local
     restart: unless-stopped
 

@@ -1,5 +1,5 @@
 # Prerequisites
-- A search backend — either [OpenSearch](https://opensearch.org/downloads.html) (recommended)
+- [OpenSearch](https://opensearch.org/downloads.html) (recommended)
 or [Elasticsearch](https://www.elastic.co/downloads/elasticsearch).
 - [MySQL](https://www.mysql.com)
 - [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/)

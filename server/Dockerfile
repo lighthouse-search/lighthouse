@@ -15,8 +15,9 @@
 ARG SERVER_BINARY=source
 
 # Always the latest toolchain, on Debian bookworm: the binary links glibc and the MySQL client library dynamically,
-# so it's built on bookworm (glibc 2.36) to run on Debian 12+ and Ubuntu 23.04+, and the runtime image below matches.
-# CI builds the release binary in the same image.
+# so it's built on bookworm (glibc 2.36) to run on Debian 12+ and Ubuntu 23.04+. The runtime image below is the
+# newer trixie, which runs it as is (same libmariadb.so.3 and libssl.so.3). CI builds the release binary in the
+# same image.
 FROM rust:bookworm AS server-source
 RUN apt-get update && apt-get install -y --no-install-recommends default-libmysqlclient-dev pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
@@ -42,7 +43,7 @@ COPY frontend ./
 # Static export to _static (frontend/next.config.ts).
 RUN npm run build
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 # libmariadb3: the MySQL client library the server links against. openssl: libssl, for SMTP over TLS.
 # libcap2-bin: setcap, below.
 RUN apt-get update && apt-get install -y --no-install-recommends libmariadb3 openssl ca-certificates libcap2-bin && rm -rf /var/lib/apt/lists/*
