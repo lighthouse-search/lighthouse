@@ -2,7 +2,7 @@
 // lighthouse-sites (globals/sites.rs) and lighthouse-profiles-imported (globals/profile_import.rs). Each is created with
 // its mappings, which keep what's only stored (profiles, robots.txt files) out of the search engine.
 //
-// The server only needs to read and write documents in them (e.g. a DigitalOcean user with readwrite on lighthouse-.*),
+// The server only needs to read and write documents in them (e.g. a DigitalOcean user with readwrite on lighthouse-*),
 // so it never asks whether one exists: that's index metadata, which needs more. Before its first write to one it runs
 // an empty search instead, which any user that can read it may. If the index is missing, the server creates it if its
 // user may, and otherwise logs it and skips writes to it, rather than letting the write create it without its mappings.
@@ -61,7 +61,13 @@ impl Index {
         }
         let body = response.text().await.unwrap_or_default();
         if !is_missing(&body) {
-            return Err(format!("couldn't check the {} index ({status}): {body}", self.name));
+            // Some providers (DigitalOcean) answer 403, not 404, for an index that isn't there yet.
+            self.next_check.store(now_ms() + RECHECK_MS, Ordering::Relaxed);
+            return Err(format!(
+                "couldn't check the {} index ({status}): {body}. If it doesn't exist yet, create it with \
+                 `lighthouse indices create --username <admin>`; writes to it are skipped until then.",
+                self.name
+            ));
         }
         self.log_missing();
         match self.create(&ES).await {

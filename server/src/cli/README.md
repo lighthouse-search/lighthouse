@@ -97,7 +97,7 @@ Adds URLs to the crawl queue as `pending`, so the next free crawler picks them u
 lighthouse config=lighthouse.toml indices create --username doadmin
 ```
 
-Creates Lighthouse's own indices in the search backend, with their mappings: `lighthouse-profiles` (cached Wikipedia profiles), `lighthouse-sites` (per-site crawl state) and `lighthouse-profiles-imported` (`profiles import`). Ones that are already there are left alone. `--username` creates them as another user than the config's, prompting for its password, so the server's own user only needs to read and write documents (e.g. `readwrite` on `lighthouse-.*`). Servers whose user may create indices make them on first use, so there it's optional.
+Creates Lighthouse's own indices in the search backend, with their mappings: `lighthouse-profiles` (cached Wikipedia profiles), `lighthouse-sites` (per-site crawl state) and `lighthouse-profiles-imported` (`profiles import`). Ones that are already there are left alone. `--username` creates them as another user than the config's, prompting for its password, so the server's own user only needs to read and write documents (e.g. `readwrite` on `lighthouse-*`). Servers whose user may create indices make them on first use, so there it's optional.
 
 ### `profiles import <dump>`
 
