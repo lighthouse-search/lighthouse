@@ -1,7 +1,7 @@
 Thanks Claude for the summary:
 
 # How crawling works
-Queue the first pages with `lighthouse config=<path> crawl <url>`; after that, links on crawled pages are queued automatically. To limit crawling to particular sites, list them in the config (a domain covers its subdomains):
+Queue the first pages with `lighthouse config=<path> crawl <url>`; after that, links on crawled pages are queued automatically (a page's `<a href>` links, except `rel=nofollow` ones, and URLs written out in its text, without `#fragments`). To only follow links so far, pass `--depth <n>`: `--depth 0` crawls just the pages given, `--depth 1` the pages they link to as well, and so on (a depth-limited crawl doesn't read sitemaps either). `lighthouse crawl list` shows what's in the queue, and `lighthouse crawl remove` takes URLs out of it, by URL, `--site`, `--status` or `--all`. `lighthouse pages list` and `lighthouse pages remove` do the same for pages already in the search index (by URL, `--prefix` or `--site`). To limit crawling to particular sites, list them in the config (a domain covers its subdomains):
 ```
 [crawl]
 allowed_domains = ["example.com", "en.wikipedia.org"]

@@ -17,6 +17,7 @@ pub mod crawler;
 mod crawler_agent;
 mod crawler_network;
 pub mod indices;
+pub mod pages;
 pub mod profiles;
 mod system;
 
@@ -39,8 +40,10 @@ pub struct Cli {
 pub enum Command {
     /// Run the Lighthouse API server (the default when no subcommand is given).
     Serve,
-    /// Add URLs to the crawl queue.
+    /// Add URLs to the crawl queue (`crawl list` and `crawl remove` manage what's in it).
     Crawl(crawl::CrawlArgs),
+    /// Crawled pages in the search index: list them, or remove ones that shouldn't be searchable.
+    Pages(pages::PagesArgs),
     /// Crawler keys, and setting up and running crawler VPSs.
     Crawler(crawler::CrawlerArgs),
     /// Create an account (works with signups closed: [access] allow_signup = false).

@@ -133,7 +133,7 @@ The admin APIs (`/api/native-v1/admin/*` and `account/list`) only work for admin
 ```
 cd server && cargo run -- config=../path/to/your-config.toml set-admin you@example.com
 ```
-(or pass `--admin` to `create-account`). Upgrading an existing database? Run [`sql/migrations/2026-12-06-account-admin.sql`](/sql/migrations/2026-12-06-account-admin.sql) first.
+(or pass `--admin` to `create-account`).
 
 ## 4. Add a crawler
 ### Linux

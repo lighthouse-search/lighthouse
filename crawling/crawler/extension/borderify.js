@@ -3,36 +3,37 @@
 // talks to the server: an https page can't reach an http server (mixed content), and the crawl token stays out of
 // the browser.
 
-async function get_page_urls(text) {
-    const url_regex = /(?:(?:https?):\/\/)[\w/\-?=%.]+\.[\w/\-?=%.]+/g;
-    const text_array = text.match(url_regex);
-    console.log("URL SPLIT", text_array);
-    if (text_array == null) {
-        return [];
-    }
+// The pages this one links to: its <a href> (and image map <area>) links, other than rel=nofollow ones, and URLs
+// written out in its text. Absolute, http(s) only, without credentials, and without #fragments, which are the same
+// page.
+function get_page_urls() {
+    const urls = new Set();
+    const add = (href) => {
+        try {
+            const url = new URL(href, document.baseURI);
+            if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) {
+                return;
+            }
+            url.hash = "";
+            urls.add(url.href);
+        } catch (error) {
+            // Not a URL.
+        }
+    };
 
-    let urls = [];
-    for (const element of text_array) {
-        if (element.startsWith("https://") == false && element.startsWith("http://") == false) {
+    for (const link of document.querySelectorAll("a[href], area[href]")) {
+        if (/(^|\s)nofollow(\s|$)/i.test(link.getAttribute("rel") || "")) {
             continue;
         }
-        
-        try {
-            const url = new URL(element);
-
-            if (url.username || url.password) {
-                // Skip URLs with authentication info
-                continue;
-            }
-
-            // Didn't error - we found a url!
-            urls.push(url.href);
-        } catch (error) {
-            // Error'd - most likely not a URL.
-        }
+        add(link.href);
     }
 
-    return urls;
+    const url_regex = /(?:(?:https?):\/\/)[\w/\-?=%.]+\.[\w/\-?=%.]+/g;
+    for (const match of document.body.textContent.match(url_regex) || []) {
+        add(match);
+    }
+
+    return [...urls];
 }
 
 // Page chrome rather than content: navigation, headers, footers, sidebars, menus, forms, and things hidden from
@@ -111,7 +112,7 @@ function crawl() {
         // console.log("test ", document.querySelectorAll('main'));
 
         // Links come from the whole page, before get_main_text() hides its menus and navigation.
-        const urls = await get_page_urls(document.body.textContent);
+        const urls = get_page_urls();
         const result = {
             url: window.location.href,
             content: {

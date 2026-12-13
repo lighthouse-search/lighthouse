@@ -39,10 +39,11 @@ diesel::table! {
         id -> BigInt,
         url -> Nullable<Text>, // https://user:password@example.com:443/page
         referrer -> Nullable<Text>,
-        status -> Nullable<Text>, // considering, pending, crawling, failed
+        status -> Nullable<Text>, // considering, pending, crawling, crawled, blocked, disallowed, failed
         crawling_node -> Nullable<Text>,
         crawling_since -> Nullable<BigInt>,
-        created -> BigInt
+        created -> BigInt,
+        depth -> Nullable<Integer>, // How many more links to follow from this page (`lighthouse crawl --depth`); NULL: no limit.
     }
 }
 

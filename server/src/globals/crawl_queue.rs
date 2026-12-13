@@ -7,6 +7,12 @@
 // `lighthouse crawl <url>` checks robots.txt itself and adds them as `pending`. Ones robots.txt disallows are marked
 // `disallowed`. Anything outside [crawl] allowed_domains is never added, and one that's already queued when the
 // allowlist changes is marked `blocked` instead of being handed to a crawler.
+//
+// A URL's `depth` is how many more links to follow from it (`lighthouse crawl --depth`): links found on it are queued
+// with one less, and none are queued from a page at 0. NULL is no limit, which links from it inherit. Depth-limited
+// URLs don't get their sites' sitemaps read, which would queue the whole site.
+//
+// `lighthouse crawl remove` deletes URLs from the queue (cli/crawl.rs).
 
 use diesel::prelude::*;
 use diesel::MysqlConnection;
@@ -39,17 +45,20 @@ pub fn domain_allowed(host: &str, allowed: Option<&[String]>) -> bool {
     })
 }
 
+/// Every status a queued URL can have.
+pub const STATUSES: [&str; 7] = ["considering", "pending", "crawling", "crawled", "blocked", "disallowed", "failed"];
+
 pub enum Enqueued {
     Added,
     // It had been crawled (or blocked, or failed) before, and is queued again.
     Requeued,
-    // It's already waiting or being crawled, with this status.
+    // It's already waiting or being crawled, with this status. Its depth is changed to the one given.
     AlreadyQueued(String),
 }
 
-/// Queues `url` to be crawled next (as `pending`, skipping consideration), or again if it's been crawled before.
-/// The caller checks `crawl_allowed` first.
-pub fn enqueue(db: &mut MysqlConnection, url: &str) -> QueryResult<Enqueued> {
+/// Queues `url` to be crawled next (as `pending`, skipping consideration), or again if it's been crawled before,
+/// following `depth` links from it (None: no limit). The caller checks `crawl_allowed` first.
+pub fn enqueue(db: &mut MysqlConnection, url: &str, depth: Option<i32>) -> QueryResult<Enqueued> {
     db.transaction(|conn| {
         let existing: Option<CrawlerQueue> = crawler_queue::table
             .filter(crawler_queue::url.eq(url))
@@ -59,13 +68,20 @@ pub fn enqueue(db: &mut MysqlConnection, url: &str) -> QueryResult<Enqueued> {
 
         match existing {
             Some(item) => match item.status.as_deref() {
-                Some(status @ ("considering" | "pending" | "crawling")) => Ok(Enqueued::AlreadyQueued(status.to_string())),
+                Some(status @ ("considering" | "pending" | "crawling")) => {
+                    // A page being crawled reads its depth when it's indexed, so this still applies to it.
+                    diesel::update(crawler_queue::table.filter(crawler_queue::id.eq(item.id)))
+                        .set(crawler_queue::depth.eq(depth))
+                        .execute(conn)?;
+                    Ok(Enqueued::AlreadyQueued(status.to_string()))
+                }
                 _ => {
                     diesel::update(crawler_queue::table.filter(crawler_queue::id.eq(item.id)))
                         .set((
                             crawler_queue::status.eq("pending"),
                             crawler_queue::crawling_node.eq(None::<String>),
                             crawler_queue::crawling_since.eq(None::<i64>),
+                            crawler_queue::depth.eq(depth),
                         ))
                         .execute(conn)?;
                     Ok(Enqueued::Requeued)
@@ -77,6 +93,7 @@ pub fn enqueue(db: &mut MysqlConnection, url: &str) -> QueryResult<Enqueued> {
                         crawler_queue::url.eq(url),
                         crawler_queue::status.eq("pending"),
                         crawler_queue::created.eq(get_timestamp() as i64),
+                        crawler_queue::depth.eq(depth),
                     ))
                     .execute(conn)?;
                 Ok(Enqueued::Added)
@@ -164,7 +181,8 @@ async fn consider_pass() -> Result<(), Box<dyn std::error::Error + Send + Sync>>
 
         for item in &batch {
             let url = item.url.as_deref().unwrap_or_default();
-            if let (true, Ok(parsed)) = (crawl_allowed(url), Url::parse(url)) {
+            // Depth-limited crawls don't pull in the rest of the site.
+            if let (true, None, Ok(parsed)) = (crawl_allowed(url), item.depth, Url::parse(url)) {
                 let origin = parsed.origin().ascii_serialization();
                 if sites.insert(origin.clone()) {
                     match crate::globals::sitemaps::refresh_if_due(&origin).await {

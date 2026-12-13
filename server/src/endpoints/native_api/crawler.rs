@@ -42,9 +42,24 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
         }
     };
 
+    // The depth links found on these pages are queued with (`lighthouse crawl --depth`, globals/crawl_queue.rs): one
+    // less than the job's, or no limit if it has none. None are queued from a page at depth 0, or if the job has been
+    // removed from the queue (`lighthouse crawl remove`).
+    let job_depth: Option<Option<i32>> = crate::tables::crawler_queue::table
+        .filter(crate::tables::crawler_queue::id.eq(claims.job))
+        .select(crate::tables::crawler_queue::depth)
+        .first(&mut *db)
+        .optional()?;
+    let link_depth: Option<Option<i32>> = match job_depth {
+        Some(None) => Some(None),
+        Some(Some(depth)) if depth > 0 => Some(Some(depth - 1)),
+        _ => None,
+    };
+
     let mut ops: Vec<BulkOperation<Value>> = Vec::with_capacity(actions.len());
 
     let mut url_queue: Vec<UrlQueue> = Vec::new();
+    let mut seen_links: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for data in actions.clone() {
         let url: String = data.url.clone().expect("missing body.url");
@@ -59,7 +74,7 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
 
         for (_, link) in content.urls.clone().unwrap_or(Vec::new()).iter().enumerate() {
             // Only links to sites [crawl] allowed_domains allows are queued.
-            if !crawl_queue::crawl_allowed(link) || url_queue.iter().position(|x| &x.url == link).is_some()  {
+            if link_depth.is_none() || !crawl_queue::crawl_allowed(link) || !seen_links.insert(link.clone()) {
                 continue;
             }
             url_queue.push(UrlQueue {
@@ -92,27 +107,27 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
     .send()
     .await?;
 
-    let existing_urls = crate::tables::crawler_queue::table
-    .filter(crate::tables::crawler_queue::url.eq_any(
-        url_queue.iter().map(|x| x.url.clone()).collect::<Vec<String>>()
-    ))
-    .load::<CrawlerQueue>(&mut *db)?;
-
-    for (_, item) in existing_urls.iter().enumerate() {
-        if let Some(pos) = url_queue.iter().position(|x| *x.url == item.url.clone().unwrap()) {
-            url_queue.remove(pos);
+    // The links that aren't in the queue yet, in batches: a page can have thousands.
+    for chunk in url_queue.chunks(500) {
+        let existing: std::collections::HashSet<String> = crate::tables::crawler_queue::table
+            .filter(crate::tables::crawler_queue::url.eq_any(chunk.iter().map(|x| x.url.as_str())))
+            .select(crate::tables::crawler_queue::url)
+            .load::<Option<String>>(&mut *db)?
+            .into_iter().flatten().collect();
+        let created = get_timestamp() as i64;
+        let rows: Vec<_> = chunk.iter()
+            .filter(|data| !existing.contains(&data.url))
+            .map(|data| (
+                crate::tables::crawler_queue::url.eq(data.url.as_str()),
+                crate::tables::crawler_queue::referrer.eq(data.referrer.as_str()),
+                crate::tables::crawler_queue::status.eq("considering"),
+                crate::tables::crawler_queue::created.eq(created),
+                crate::tables::crawler_queue::depth.eq(link_depth.flatten()),
+            ))
+            .collect();
+        if !rows.is_empty() {
+            diesel::insert_into(crate::tables::crawler_queue::table).values(&rows).execute(&mut *db)?;
         }
-    }
-
-    for (_, data) in url_queue.iter().enumerate() {
-        diesel::insert_into(crate::tables::crawler_queue::table)
-        .values((
-            crate::tables::crawler_queue::url.eq(data.url.clone()),
-            crate::tables::crawler_queue::referrer.eq(data.referrer.clone()),
-            crate::tables::crawler_queue::status.eq("considering"),
-            crate::tables::crawler_queue::created.eq(get_timestamp() as i64),
-        ))
-        .execute(&mut *db)?;
     }
 
     // The job the token was minted for is done, if it's still this crawler's.

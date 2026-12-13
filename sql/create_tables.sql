@@ -58,5 +58,7 @@ CREATE TABLE IF NOT EXISTS crawler_queue (
     crawling_node TEXT NULL,
     crawling_since BIGINT NULL,
     created BIGINT NOT NULL,
+    -- How many more links to follow from this page (`lighthouse crawl --depth`); NULL: no limit.
+    depth INT NULL,
     INDEX (status, created)
 );

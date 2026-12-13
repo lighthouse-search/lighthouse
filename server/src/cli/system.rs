@@ -6,9 +6,22 @@
 //! Docker and point the user at Docker Desktop. This is the Rust counterpart to
 //! the prelude of crawling/deploy/setup.sh.
 
+use std::io::{IsTerminal, Write};
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
+
+/// Asks a yes/no question, where no is the default. Fails with `otherwise` if there's no terminal to ask in.
+pub fn confirm(question: &str, otherwise: &str) -> Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        bail!("{otherwise}");
+    }
+    print!("{question} [y/N] ");
+    std::io::stdout().flush().ok();
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer).context("reading stdin")?;
+    Ok(matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes"))
+}
 
 /// Run a command with inherited stdio, erroring if it exits non-zero.
 pub fn run(cmd: &str, args: &[&str]) -> Result<()> {

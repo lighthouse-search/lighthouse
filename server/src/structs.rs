@@ -314,7 +314,8 @@ pub struct CrawlerQueue {
     pub status: Option<String>,
     pub crawling_node: Option<String>,
     pub crawling_since: Option<i64>,
-    pub created: i64
+    pub created: i64,
+    pub depth: Option<i32>
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Queryable, Insertable, Selectable, QueryableByName, Identifiable)]

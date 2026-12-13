@@ -38,7 +38,11 @@ The `crawler` commands that run on a crawler VPS don't use the server config. Th
 | `create-account <email>` | server | Creates an account. |
 | `reset-password <email>` | server | Sets a new password and signs the account out everywhere. |
 | `set-admin <email>` | server | Makes an account an admin (`--remove` takes it away). |
-| `crawl <url>...` | server | Adds URLs to the crawl queue. |
+| `crawl <url>...` | server | Adds URLs to the crawl queue (`--depth` limits how many links deep it goes). |
+| `crawl list` | server | Shows what's in the crawl queue. |
+| `crawl remove <url>...` / `--site` / `--status` / `--all` | server | Removes URLs from the crawl queue. |
+| `pages list` | server | Shows the crawled pages in the search index. |
+| `pages remove <url>...` / `--prefix` / `--site` | server | Removes pages from the search index. |
 | `profiles import <dump>` | server | Imports profiles from a Wikidata dump. |
 | `profiles clear <search>...` / `--all` | server | Clears cached Wikipedia profiles. |
 | `crawler keygen <id>` | server | Generates a crawler's keypair and adds its public key to the config. |
@@ -86,10 +90,53 @@ Makes the account an admin, so it can use the admin APIs (`/api/native-v1/admin/
 ### `crawl <url>...`
 
 ```
-lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse [more urls...]
+lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse [more urls...] [--depth <n>]
 ```
 
-Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left alone. Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
+Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left in place, but gets the depth given (or no limit, without `--depth`). Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
+
+`--depth <n>` limits how many links deep the crawl goes from these pages: `--depth 0` crawls just them, `--depth 1` them and the pages they link to, and so on. Each link found is queued with one less than the page it was on. Sitemaps aren't read for a depth-limited crawl, because they'd queue the whole site. Pages that are already in the queue (crawled or not) aren't queued again, so a depth-limited crawl doesn't re-crawl them. Without `--depth`, there's no limit.
+
+### `crawl list`
+
+```
+lighthouse config=lighthouse.toml crawl list [--site en.wikipedia.org] [--status pending] [--limit 50]
+```
+
+Prints how many queued URLs there are with each status, then the newest ones (50 by default; `--limit 0` shows them all) with their id, status and depth (`-` for no limit). `--site` takes a host (it doesn't include subdomains) or a URL on it, and matches it with any scheme or port. `--status` is one of `considering`, `pending`, `crawling`, `crawled`, `blocked` (outside `allowed_domains`), `disallowed` (by robots.txt) or `failed`. `--site` and `--status` can be used together.
+
+### `crawl remove`
+
+```
+lighthouse config=lighthouse.toml crawl remove https://example.com/page [more urls...]
+lighthouse config=lighthouse.toml crawl remove [--site example.com] [--status failed] [--yes]
+lighthouse config=lighthouse.toml crawl remove --all [--yes]
+```
+
+Deletes URLs from the crawl queue: the URLs given, every URL matching `--site` and/or `--status` (like `crawl list`), or everything with `--all`. Before removing by `--site`, `--status` or `--all`, it says how many URLs that is and asks first. `--yes` skips the question, and is needed when it isn't run in a terminal.
+
+- A page that's being crawled when it's removed is still indexed, but its links aren't queued.
+- It doesn't remove pages from the search index, only from the queue.
+- A removed URL can come back if a crawled page links to it or its site's sitemap lists it, the same way it was queued in the first place.
+
+### `pages list`
+
+```
+lighthouse config=lighthouse.toml pages list [--prefix https://en.wikipedia.org/w/] [--site en.wikipedia.org] [--limit 50]
+```
+
+Prints how many crawled pages are in the search index (`lighthouse-index`), then the URLs of the most recently indexed ones (50 by default, up to 10,000). `--prefix` matches URLs that start with it, exactly as written: case matters, and URLs longer than 256 characters can't be matched this way. `--site` takes a host (it doesn't include subdomains) or a URL on it. They can be used together.
+
+### `pages remove`
+
+```
+lighthouse config=lighthouse.toml pages remove https://en.wikipedia.org/w/index.php?title=Special [more urls...]
+lighthouse config=lighthouse.toml pages remove [--prefix https://en.wikipedia.org/w/] [--site en.wikipedia.org] [--yes]
+```
+
+Deletes pages from the search index, so they stop showing up in results straight away: the URLs given, or every page matching `--prefix` and/or `--site` (like `pages list`). Before removing by `--prefix` or `--site`, it shows how many pages that is and some of them, and asks first. `--yes` skips the question, and is needed when it isn't run in a terminal.
+
+It leaves the crawl queue alone. That's what keeps a removed page out: a page that's in the queue as `crawled` isn't queued again when other pages link to it, so it's only crawled (and indexed) again if you `crawl` it yourself. If you also `crawl remove` it, a link to it can queue it again.
 
 ### `indices create`
 
@@ -233,11 +280,13 @@ The crawler directory is `/etc/lighthouse/crawler` when running as root on Linux
 | File | Contents |
 | --- | --- |
 | [mod.rs](mod.rs) | The clap command definitions. |
+| [crawl.rs](crawl.rs) | `crawl`, `crawl list` and `crawl remove`. |
+| [pages.rs](pages.rs) | `pages list` and `pages remove`. |
 | [account.rs](account.rs) | `create-account` and `reset-password`. |
 | [crawler.rs](crawler.rs) | `crawler keygen`, `install`, `setup`, and the service commands. |
 | [profiles.rs](profiles.rs) | `profiles import`, `profiles clear`. |
 | [crawler_agent.rs](crawler_agent.rs) | `crawler run`: claiming jobs, minting tokens, running containers. |
 | [crawler_network.rs](crawler_network.rs) | The isolated container network and its firewall rules. |
-| [system.rs](system.rs) | Running commands, installing Docker, getting root. |
+| [system.rs](system.rs) | Running commands, installing Docker, getting root, asking yes/no questions. |
 
 Crawl tokens and crawler keys are in [globals/crawl_token.rs](../globals/crawl_token.rs). The request signing is in [globals/http_signature.rs](../globals/http_signature.rs).

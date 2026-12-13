@@ -144,6 +144,7 @@ fn main() {
             Ok(())
         },
         Some(Command::Crawl(args)) => cli::crawl::crawl(args),
+        Some(Command::Pages(args)) => cli::pages::run(args),
         Some(Command::Crawler(args)) => cli::crawler::run(args, cli.config.as_deref()),
         Some(Command::CreateAccount(args)) => cli::account::create(args),
         Some(Command::ResetPassword(args)) => cli::account::reset_password(args),
