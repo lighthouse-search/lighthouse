@@ -1,7 +1,7 @@
 # Prerequisites
 - [OpenSearch](https://opensearch.org/downloads.html) (recommended)
 or [Elasticsearch](https://www.elastic.co/downloads/elasticsearch).
-- [MySQL](https://www.mysql.com)
+- [MySQL](https://www.mysql.com) 8.0.1+ (or MariaDB 10.6+): the crawl queue and sitemap jobs claim rows with `SKIP LOCKED`
 - [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/)
 
 ### Prerequisites via Docker

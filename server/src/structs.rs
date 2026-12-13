@@ -121,6 +121,7 @@ pub struct ConfigAccess {
 //   require_search_signal = false
 //   robots_cache_hours = 24
 //   sitemap_refresh_hours = 168
+//   sitemap_capacity = 2
 //
 // A domain covers its subdomains too. Without allowed_domains, any site can be crawled; with it, only those.
 // user_agent is what the crawlers' browser identifies as (default "LighthouseBot/1.0"). It's sent to crawlers with
@@ -137,6 +138,8 @@ pub struct ConfigCrawl {
     pub robots_cache_hours: Option<u64>,
     // How often a site's sitemaps are read again for new pages. Default 168 (a week).
     pub sitemap_refresh_hours: Option<u64>,
+    // How many sites' sitemaps this node reads at once (globals/sitemap_jobs.rs). Default 2.
+    pub sitemap_capacity: Option<usize>,
 }
 
 // A crawler VPS allowed to claim crawl jobs and hand out crawl tokens, see globals/crawl_token.rs. It signs with the

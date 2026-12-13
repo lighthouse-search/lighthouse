@@ -75,8 +75,10 @@ export interface SearchResult {
 /** `GET /query/list`. */
 export interface QueryListResponse {
   ok: boolean;
+  /** The page of results asked for (see `query.list`). */
   data: SearchResult[];
   stats: {
+    /** How many results there are altogether, across every page. */
     total: number;
     took: number;
   };

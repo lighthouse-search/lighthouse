@@ -1,12 +1,16 @@
 // The crawl queue. A URL's status goes:
 //
-//   considering -> pending -> crawling -> crawled
+//   pending -> crawling -> crawled
 //
-// URLs are added as `considering` when a crawled page links to them (endpoints/native_api/crawler.rs), and
-// consider_queue checks them against their site's robots.txt (globals/robots.rs) before they become `pending`;
-// `lighthouse crawl <url>` checks robots.txt itself and adds them as `pending`. Ones robots.txt disallows are marked
-// `disallowed`. Anything outside [crawl] allowed_domains is never added, and one that's already queued when the
-// allowlist changes is marked `blocked` instead of being handed to a crawler.
+// URLs are added as `pending` when a crawled page links to them (endpoints/native_api/crawler.rs) or a sitemap lists
+// them (globals/sitemaps.rs). Whether its site's robots.txt (globals/robots.rs) allows crawling one is checked when
+// it's handed to a crawler (claim_next_url), so it's decided by robots.txt as it is then, however long the URL waited:
+// one robots.txt disallows is marked `disallowed` and skipped. `lighthouse crawl <url>` also checks robots.txt itself
+// before queueing, to say so straight away. Anything outside [crawl] allowed_domains is never added, and one that's
+// already queued when the allowlist changes is marked `blocked` instead of being handed to a crawler.
+//
+// `considering` is from before that: URLs used to wait in it for consider_queue (commented out below) to check
+// robots.txt in the background. Any still in it are handed out like `pending` ones.
 //
 // A URL's `depth` is how many more links to follow from it (`lighthouse crawl --depth`): links found on it are queued
 // with one less, and none are queued from a page at 0. NULL is no limit, which links from it inherit. Depth-limited
@@ -102,31 +106,76 @@ pub fn enqueue(db: &mut MysqlConnection, url: &str, depth: Option<i32>) -> Query
     })
 }
 
-/// Reads the oldest `pending` URL from SQL and atomically claims it for
-/// `node_id`, transitioning it `pending` -> `crawling`. The select + update run
-/// inside a transaction with a row lock (`FOR UPDATE`) so two crawl nodes can
-/// never claim the same URL. URLs [crawl] allowed_domains no longer allows are
-/// marked `blocked` and skipped. Returns `None` when the queue is empty.
-pub fn claim_next_url(db: &mut MysqlConnection, node_id: &str) -> Option<CrawlerQueue> {
-    db.transaction::<_, diesel::result::Error, _>(|conn| {
-        let item = loop {
-            let next: Option<CrawlerQueue> = crawler_queue::table
-                .filter(crawler_queue::status.eq("pending"))
-                .order(crawler_queue::created.asc())
-                .for_update()
-                .first::<CrawlerQueue>(conn)
-                .optional()?;
+// How many queued URLs one request for work looks at before giving up, e.g. past a run that robots.txt disallows.
+const MAX_CLAIM_TRIES: usize = 200;
 
-            let Some(item) = next else {
-                return Ok(None);
-            };
-            if crawl_allowed(item.url.as_deref().unwrap_or_default()) {
-                break item;
+/// Claims the oldest queued URL that may be crawled for `node_id`, moving it `pending` -> `crawling`, and returns it
+/// (None when there isn't one). Each URL is claimed first and then checked: one outside [crawl] allowed_domains is
+/// marked `blocked` and one its site's robots.txt disallows `disallowed`, and the next is claimed; one whose robots.txt
+/// can't be fetched right now goes back to `pending` for a later request. A URL handed out with no depth limit also
+/// schedules a read of its site's sitemaps (globals/sitemap_jobs.rs).
+pub async fn claim_next_url(db: &mut MysqlConnection, node_id: &str) -> QueryResult<Option<CrawlerQueue>> {
+    // Ones whose robots.txt couldn't be fetched, put back for a later request.
+    let mut skipped: Vec<i64> = Vec::new();
+    for _ in 0..MAX_CLAIM_TRIES {
+        let Some(item) = claim(db, node_id, &skipped)? else { return Ok(None) };
+        let url = item.url.clone().unwrap_or_default();
+        let ours = crawler_queue::table
+            .filter(crawler_queue::id.eq(item.id))
+            .filter(crawler_queue::status.eq("crawling"))
+            .filter(crawler_queue::crawling_node.eq(node_id));
+
+        let refused = if !crawl_allowed(&url) {
+            "blocked"
+        } else {
+            match crate::globals::robots::check(&url).await {
+                crate::globals::robots::Verdict::Allowed => {
+                    // Depth-limited crawls don't pull in the rest of the site.
+                    if item.depth.is_none() {
+                        if let Ok(parsed) = Url::parse(&url) {
+                            if let Err(e) = crate::globals::sitemap_jobs::schedule(db, &parsed.origin().ascii_serialization()) {
+                                log::warn!("claim_next_url: couldn't schedule {url}'s sitemaps: {e}");
+                            }
+                        }
+                    }
+                    return Ok(Some(item));
+                }
+                crate::globals::robots::Verdict::Disallowed(reason) => {
+                    log::debug!("claim_next_url: not crawling {url}: {reason}");
+                    "disallowed"
+                }
+                crate::globals::robots::Verdict::Unreachable(reason) => {
+                    log::debug!("claim_next_url: {url} waits: {reason}");
+                    skipped.push(item.id);
+                    "pending"
+                }
             }
-            diesel::update(crawler_queue::table.filter(crawler_queue::id.eq(item.id)))
-                .set(crawler_queue::status.eq("blocked"))
-                .execute(conn)?;
         };
+        diesel::update(ours)
+            .set((
+                crawler_queue::status.eq(refused),
+                crawler_queue::crawling_node.eq(None::<String>),
+                crawler_queue::crawling_since.eq(None::<i64>),
+            ))
+            .execute(db)?;
+    }
+    Ok(None)
+}
+
+// Claims the oldest queued URL (other than `skipped`) for `node_id`, as `crawling`. Rows another crawler is claiming at
+// the same moment are locked, and skipped rather than waited for (SKIP LOCKED, MySQL 8.0.1+ / MariaDB 10.6+), so
+// concurrent claims each get a different URL straight away.
+fn claim(db: &mut MysqlConnection, node_id: &str, skipped: &[i64]) -> QueryResult<Option<CrawlerQueue>> {
+    db.transaction(|conn| {
+        let next: Option<CrawlerQueue> = crawler_queue::table
+            .filter(crawler_queue::status.eq_any(["pending", "considering"]))
+            .filter(crawler_queue::id.ne_all(skipped))
+            .order(crawler_queue::created.asc())
+            .for_update()
+            .skip_locked()
+            .first::<CrawlerQueue>(conn)
+            .optional()?;
+        let Some(item) = next else { return Ok(None) };
 
         diesel::update(crawler_queue::table.filter(crawler_queue::id.eq(item.id)))
             .set((
@@ -135,91 +184,8 @@ pub fn claim_next_url(db: &mut MysqlConnection, node_id: &str) -> Option<Crawler
                 crawler_queue::crawling_since.eq(get_timestamp() as i64),
             ))
             .execute(conn)?;
-
         Ok(Some(item))
     })
-    .expect("Failed to claim URL from crawl queue")
-}
-
-// How many `considering` URLs consider_queue loads at once.
-const CONSIDER_BATCH: i64 = 200;
-
-/// Background task: decides what happens to each `considering` URL. One its site's robots.txt allows becomes
-/// `pending`, so the crawl queue API hands it out; one it disallows (or whose Content-Signal doesn't allow search)
-/// becomes `disallowed`; one outside [crawl] allowed_domains becomes `blocked`. If robots.txt can't be fetched right
-/// now, the URL stays `considering` and is tried again next pass. Runs for the lifetime of the server.
-pub async fn consider_queue() {
-    loop {
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        if let Err(e) = consider_pass().await {
-            log::error!("consider_queue: {e}");
-        }
-        // Sites already known whose sitemaps are due a re-read (globals/sitemaps.rs).
-        match crate::globals::sitemaps::refresh_overdue().await {
-            Ok(n) if n > 0 => log::info!("consider_queue: queued {n} URL(s) from sitemaps"),
-            Ok(_) => {}
-            Err(e) => log::warn!("consider_queue: sitemaps: {e}"),
-        }
-    }
-}
-
-// One pass over every `considering` URL, in batches by id.
-async fn consider_pass() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let mut after_id: i64 = 0;
-    let (mut promoted, mut disallowed, mut waiting, mut from_sitemaps) = (0, 0, 0, 0);
-    // Sites seen this pass, whose sitemaps are read if they're new or due (globals/sitemaps.rs).
-    let mut sites: std::collections::HashSet<String> = std::collections::HashSet::new();
-    loop {
-        let batch: Vec<CrawlerQueue> = crawler_queue::table
-            .filter(crawler_queue::status.eq("considering"))
-            .filter(crawler_queue::id.gt(after_id))
-            .order(crawler_queue::id.asc())
-            .limit(CONSIDER_BATCH)
-            .load(&mut *crate::DB_POOL.get()?)?;
-        let Some(last) = batch.last() else { break };
-        after_id = last.id;
-
-        for item in &batch {
-            let url = item.url.as_deref().unwrap_or_default();
-            // Depth-limited crawls don't pull in the rest of the site.
-            if let (true, None, Ok(parsed)) = (crawl_allowed(url), item.depth, Url::parse(url)) {
-                let origin = parsed.origin().ascii_serialization();
-                if sites.insert(origin.clone()) {
-                    match crate::globals::sitemaps::refresh_if_due(&origin).await {
-                        Ok(n) => from_sitemaps += n,
-                        Err(e) => log::warn!("consider_queue: sitemaps for {origin}: {e}"),
-                    }
-                }
-            }
-            let status = if !crawl_allowed(url) {
-                "blocked"
-            } else {
-                match crate::globals::robots::check(url).await {
-                    crate::globals::robots::Verdict::Allowed => {
-                        promoted += 1;
-                        "pending"
-                    }
-                    crate::globals::robots::Verdict::Disallowed(reason) => {
-                        log::debug!("consider_queue: not crawling {url}: {reason}");
-                        disallowed += 1;
-                        "disallowed"
-                    }
-                    crate::globals::robots::Verdict::Unreachable(reason) => {
-                        log::debug!("consider_queue: {url} waits: {reason}");
-                        waiting += 1;
-                        continue;
-                    }
-                }
-            };
-            diesel::update(crawler_queue::table.filter(crawler_queue::id.eq(item.id)).filter(crawler_queue::status.eq("considering")))
-                .set(crawler_queue::status.eq(status))
-                .execute(&mut *crate::DB_POOL.get()?)?;
-        }
-    }
-    if promoted + disallowed + waiting + from_sitemaps > 0 {
-        log::info!("consider_queue: {promoted} URL(s) to crawl, {disallowed} disallowed by robots.txt, {waiting} waiting for robots.txt, {from_sitemaps} queued from sitemaps");
-    }
-    Ok(())
 }
 
 #[cfg(test)]

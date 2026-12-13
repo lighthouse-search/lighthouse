@@ -93,7 +93,7 @@ Makes the account an admin, so it can use the admin APIs (`/api/native-v1/admin/
 lighthouse config=lighthouse.toml crawl https://en.wikipedia.org/wiki/Lighthouse [more urls...] [--depth <n>]
 ```
 
-Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. It skips the `considering` step that links found by crawlers go through. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left in place, but gets the depth given (or no limit, without `--depth`). Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any. If a URL's site is new to the queue (or its sitemaps are due a re-read), its sitemaps are read and their pages queued too.
+Adds URLs to the crawl queue as `pending`, so the next free crawler picks them up. A URL that's been crawled before is queued again; one that's already waiting or being crawled is left in place, but gets the depth given (or no limit, without `--depth`). Each URL has to be http(s) without credentials, on a site in `[crawl] allowed_domains` if the config has one, and allowed by its site's robots.txt (including a `Content-Signal` with `search=yes`, if it has one). It checks every URL before queuing any (the server checks robots.txt again when it hands a URL to a crawler, as it does for every queued URL). Each URL's site gets a sitemap job, unless it already has one: whichever Lighthouse server gets to it first reads its sitemaps, if they haven't been read within `[crawl] sitemap_refresh_hours`, and queues their pages.
 
 `--depth <n>` limits how many links deep the crawl goes from these pages: `--depth 0` crawls just them, `--depth 1` them and the pages they link to, and so on. Each link found is queued with one less than the page it was on. Sitemaps aren't read for a depth-limited crawl, because they'd queue the whole site. Pages that are already in the queue (crawled or not) aren't queued again, so a depth-limited crawl doesn't re-crawl them. Without `--depth`, there's no limit.
 
@@ -103,7 +103,7 @@ Adds URLs to the crawl queue as `pending`, so the next free crawler picks them u
 lighthouse config=lighthouse.toml crawl list [--site en.wikipedia.org] [--status pending] [--limit 50]
 ```
 
-Prints how many queued URLs there are with each status, then the newest ones (50 by default; `--limit 0` shows them all) with their id, status and depth (`-` for no limit). `--site` takes a host (it doesn't include subdomains) or a URL on it, and matches it with any scheme or port. `--status` is one of `considering`, `pending`, `crawling`, `crawled`, `blocked` (outside `allowed_domains`), `disallowed` (by robots.txt) or `failed`. `--site` and `--status` can be used together.
+Prints how many queued URLs there are with each status, then the newest ones (50 by default; `--limit 0` shows them all) with their id, status and depth (`-` for no limit). `--site` takes a host (it doesn't include subdomains) or a URL on it, and matches it with any scheme or port. `--status` is one of `pending`, `crawling`, `crawled`, `blocked` (outside `allowed_domains`), `disallowed` (by robots.txt) or `failed`, or `considering` for URLs queued before robots.txt was checked at hand-off (they're handed out like `pending` ones). `--site` and `--status` can be used together.
 
 ### `crawl remove`
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Profile, SearchResult as Result } from "@oracularhades/lighthouse";
@@ -14,10 +14,22 @@ import { errorMessage, isUnauthorized } from "@/lib/errors";
 import { signInHref } from "@/lib/session";
 import QueryProfile from "@/components/QueryProfile";
 import MemberGrid from "@/components/MemberGrid";
+import Pagination from "@/components/Pagination";
 // Unused while <BlueskyPosts/> below is commented out (an unused import fails `next build`).
 // import BlueskyPosts from "../bluesky/BlueskyPosts";
 
-function QueryLayout({ view, profile, onRetry }: { view: View; profile?: Profile | null; onRetry?: () => void }) {
+// Results load this many at a time; "Show more results" (Pagination) gets the next lot.
+const PAGE_SIZE = 15;
+
+interface QueryLayoutProps {
+  view: View;
+  profile?: Profile | null;
+  onRetry?: () => void;
+  more?: More;
+  onShowMore?: () => void;
+}
+
+function QueryLayout({ view, profile, onRetry, more, onShowMore }: QueryLayoutProps) {
   let content: ReactNode;
   if (view.state === "loading") {
     content = <Loading />;
@@ -52,7 +64,7 @@ function QueryLayout({ view, profile, onRetry }: { view: View; profile?: Profile
 
         <div className="max-w-[660px] sticky top-0 z-10 bg-white pt-2.5 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:content-['']"> {/* after:top-full after:h-3 after:bg-linear-to-b after:from-white after:to-transparent */}
           <div className="flex w-full items-center gap-x-2">
-            <SearchInput className="h-11 flex-1 !rounded-lg border border-(--surface-subtle-border) bg-(--surface-subtle) !px-4 !py-0 !text-[15px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[border-color,box-shadow] duration-150 ease-[ease] placeholder:text-[#9aa0a6] focus:border-(--surface-subtle-border-hover) focus:shadow-[0_1px_4px_rgba(0,0,0,0.14)]" />
+            <SearchInput className="h-11 flex-1 !rounded-lg border border-(--surface-subtle-border) bg-(--surface-subtle) !pl-4 !pr-12 !py-0 !text-[15px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[border-color,box-shadow] duration-150 ease-[ease] placeholder:text-[#9aa0a6] focus:border-(--surface-subtle-border-hover) focus:shadow-[0_1px_4px_rgba(0,0,0,0.14)]" />
             {/* <IconButton icon="/icons/filter1.svg" aria-label="Filters" /> */}
           </div>
         </div>
@@ -63,10 +75,15 @@ function QueryLayout({ view, profile, onRetry }: { view: View; profile?: Profile
 
         {/* Smaller screens stack the profile above the results (it comes after them, for wide screens' right column). */}
         <div className="flex flex-col-reverse gap-y-4 lg:flex-row lg:gap-x-8 pb-3.5">
-          <div className="flex flex-col w-full min-w-0 max-w-[660px]">
+          <div className="flex flex-col w-full min-w-0 max-w-[660px] gap-y-4">
             {/* A server from before members doesn't send them. */}
-            {profile?.members?.length ? <MemberGrid members={profile.members} /> : null}
-            {content}
+            <div className="flex flex-col w-full min-w-0">
+              {profile?.members?.length ? <MemberGrid members={profile.members} /> : null}
+              {content}
+            </div>
+            {view.state === "results" && view.results.length < view.total && (
+              <Pagination onShowMore={() => onShowMore?.()} loading={more?.loading ?? false} error={more?.error ?? null} />
+            )}
           </div>
           {profile && <QueryProfile profile={profile} />}
         </div>
@@ -85,8 +102,11 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
 
 type View =
   | { state: "loading" }
-  | { state: "results"; results: Result[] }
+  | { state: "results"; results: Result[]; total: number }
   | { state: "error"; message: string; unauthorized: boolean };
+
+// Loading the next page of results.
+type More = { loading: boolean; error: string | null };
 
 /** Search results for ?q=. */
 export default function Query() {
@@ -104,12 +124,17 @@ function QueryResults() {
   const [view, setView] = useState<View>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [more, setMore] = useState<More>({ loading: false, error: null });
+  // Which search the results on screen are for, so a page that arrives after a new search has started is dropped.
+  const search = useRef(0);
 
   useEffect(() => {
     let current = true;
+    search.current++;
     setView({ state: "loading" });
-    api().query.list(query)
-      .then((response) => { if (current) { setView({ state: "results", results: response.data }); } })
+    setMore({ loading: false, error: null });
+    api().query.list(query, undefined, { size: PAGE_SIZE })
+      .then((response) => { if (current) { setView({ state: "results", results: response.data, total: response.stats.total }); } })
       .catch((cause: unknown) => { if (current) { setView({ state: "error", message: errorMessage(cause), unauthorized: isUnauthorized(cause) }); } });
 
     // A newer search (or leaving the page) supersedes this one.
@@ -133,7 +158,25 @@ function QueryResults() {
     document.title = query ? `"${query}" | Lighthouse` : "Lighthouse";
   }, [query]);
 
-  return <QueryLayout view={view} profile={profile} onRetry={() => setAttempt(attempt + 1)} />;
+  function showMore() {
+    if (view.state !== "results" || more.loading) { return; }
+    const forSearch = search.current;
+    setMore({ loading: true, error: null });
+    api().query.list(query, undefined, { from: view.results.length, size: PAGE_SIZE })
+      .then((response) => {
+        if (search.current !== forSearch) { return; }
+        setView((view) => view.state === "results" ? {
+          state: "results",
+          results: [...view.results, ...response.data],
+          // An empty page means there's no more, whatever the total said (OpenSearch stops at 10,000).
+          total: response.data.length ? response.stats.total : view.results.length,
+        } : view);
+        setMore({ loading: false, error: null });
+      })
+      .catch((cause: unknown) => { if (search.current === forSearch) { setMore({ loading: false, error: errorMessage(cause) }); } });
+  }
+
+  return <QueryLayout view={view} profile={profile} onRetry={() => setAttempt(attempt + 1)} more={more} onShowMore={showMore} />;
 }
 
 function NoResults() {
@@ -144,6 +187,11 @@ function NoResults() {
   )
 }
 
-export function QueryUrl(query: string) {
-  return `/query?q=${encodeURIComponent(query)}`;
+export function QueryUrl(query: string, page?: number) {
+  const params = new URLSearchParams();
+  params.set("q", query);
+  if (page != null) {
+    params.set("page", page.toString());
+  }
+  return `/query?${params.toString()}`;
 }

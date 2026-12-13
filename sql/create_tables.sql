@@ -52,8 +52,9 @@ CREATE TABLE IF NOT EXISTS crawler_queue (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     url TEXT NULL,
     referrer TEXT NULL,
-    -- considering, pending, crawling, crawled, blocked (outside [crawl] allowed_domains),
-    -- disallowed (by the site's robots.txt or Content-Signal), failed
+    -- pending, crawling, crawled, blocked (outside [crawl] allowed_domains),
+    -- disallowed (by the site's robots.txt or Content-Signal), failed; considering is from before robots.txt was
+    -- checked when a URL is handed to a crawler, and is handed out like pending
     status VARCHAR(32) NULL,
     crawling_node TEXT NULL,
     crawling_since BIGINT NULL,
@@ -61,4 +62,24 @@ CREATE TABLE IF NOT EXISTS crawler_queue (
     -- How many more links to follow from this page (`lighthouse crawl --depth`); NULL: no limit.
     depth INT NULL,
     INDEX (status, created)
+);
+
+-- A site whose sitemaps are read, as a job one Lighthouse node at a time takes on (server/src/globals/sitemap_jobs.rs).
+CREATE TABLE IF NOT EXISTS sitemap_jobs (
+    origin VARCHAR(255) PRIMARY KEY,
+    -- pending, running, completed, failed
+    status VARCHAR(32) NOT NULL,
+    -- When it's next to be read, ms since the epoch.
+    due BIGINT NOT NULL,
+    -- The node running it (or that last did): its name, and the nonce it made up when it started.
+    node VARCHAR(255) NULL,
+    nonce VARCHAR(64) NULL,
+    started BIGINT NULL,
+    -- When another node may take it over, if this one hasn't finished.
+    lease_until BIGINT NULL,
+    finished BIGINT NULL,
+    -- How many URLs the last read queued, or why it failed.
+    queued BIGINT NULL,
+    error TEXT NULL,
+    INDEX (status, due)
 );

@@ -16,11 +16,20 @@ use crate::ES;
 pub struct QueryListParams {
     pub query: Option<String>,
     pub filter: Option<String>,
+    // Paging: results from..from+size. Without them, the first 100 (all there was before paging).
+    pub from: Option<u32>,
+    pub size: Option<u32>,
 }
+
+const MAX_PAGE_SIZE: u32 = 100;
+// OpenSearch's index.max_result_window: it won't page past this many results.
+const MAX_RESULT_WINDOW: u32 = 10_000;
 
 // Open to everyone unless [access] require_signin is on (globals/access.rs).
 pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
-    let QueryListParams { query, filter: _ } = params;
+    let QueryListParams { query, filter: _, from, size } = params;
+    let size = size.unwrap_or(MAX_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+    let from = from.unwrap_or(0).min(MAX_RESULT_WINDOW - size);
     let mut timing_markers = Vec::new();
     timing_markers.push(get_timestamp());
 
@@ -61,7 +70,7 @@ pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
 
     let query: Value = json!({
         "track_total_hits": true,
-        "size": 100,
+        "size": size,
         // Best matches first; among equally good ones, the most recently indexed.
         "sort": [
             { "_score": { "order": "desc" } },
@@ -91,7 +100,7 @@ pub async fn query_list(Query(params): Query<QueryListParams>) -> ApiResult {
 
     let response = ES
     .search(SearchParts::Index(&["lighthouse-index"]))
-    .from(0)
+    .from(from as i64)
     .body(query)
     .send()
     .await?;

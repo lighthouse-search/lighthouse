@@ -120,7 +120,8 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
             .map(|data| (
                 crate::tables::crawler_queue::url.eq(data.url.as_str()),
                 crate::tables::crawler_queue::referrer.eq(data.referrer.as_str()),
-                crate::tables::crawler_queue::status.eq("considering"),
+                // robots.txt is checked when it's handed to a crawler (globals/crawl_queue.rs).
+                crate::tables::crawler_queue::status.eq("pending"),
                 crate::tables::crawler_queue::created.eq(created),
                 crate::tables::crawler_queue::depth.eq(link_depth.flatten()),
             ))
@@ -148,8 +149,8 @@ pub async fn crawler_index(headers: HeaderMap, Json(body): Json<CrawlerIndexBody
 pub async fn crawler_queue(crawler: CrawlerAuthenticationOutput) -> ApiResult {
     let mut db = crate::DB_POOL.get()?;
 
-    // Atomically claim the next queued URL for this crawler (see globals/crawl_queue.rs).
-    match crate::globals::crawl_queue::claim_next_url(&mut *db, &crawler.crawler_id) {
+    // Atomically claim the next queued URL that robots.txt allows for this crawler (see globals/crawl_queue.rs).
+    match crate::globals::crawl_queue::claim_next_url(&mut *db, &crawler.crawler_id).await? {
         Some(item) => ok(json!({
             "ok": true,
             "data": vec![item],

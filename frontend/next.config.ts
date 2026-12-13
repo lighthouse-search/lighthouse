@@ -22,6 +22,14 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // The Rust server makes /opensearch.xml (the <link rel="search"> in app/layout.tsx), so in development it's passed
+  // through to one, which builds the search URL from the X-Forwarded-* headers Next adds (pointing back at this dev
+  // server). Rewrites don't exist in a static export, so this is dev only.
+  ...(process.env.NODE_ENV === "development" && {
+    async rewrites() {
+      return [{ source: "/opensearch.xml", destination: `${process.env.LIGHTHOUSE_DEV_SERVER ?? "http://localhost:4459"}/opensearch.xml` }];
+    },
+  }),
 };
 
 export default nextConfig;

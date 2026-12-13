@@ -39,7 +39,7 @@ diesel::table! {
         id -> BigInt,
         url -> Nullable<Text>, // https://user:password@example.com:443/page
         referrer -> Nullable<Text>,
-        status -> Nullable<Text>, // considering, pending, crawling, crawled, blocked, disallowed, failed
+        status -> Nullable<Text>, // pending, crawling, crawled, blocked, disallowed, failed (and considering, from before)
         crawling_node -> Nullable<Text>,
         crawling_since -> Nullable<BigInt>,
         created -> BigInt,
@@ -60,4 +60,20 @@ diesel::table! {
     }
 }
 
-diesel::allow_tables_to_appear_in_same_query!(accounts, passwords, password_resets, crawler_queue, device);
+// A site whose sitemaps are read, as a job one Lighthouse node at a time takes on (globals/sitemap_jobs.rs).
+diesel::table! {
+    sitemap_jobs (origin) {
+        origin -> Varchar, // https://example.com
+        status -> Text, // pending, running, completed, failed
+        due -> BigInt, // When it's next to be read, ms since the epoch.
+        node -> Nullable<Text>, // The node running it (or that last did): its name and the nonce it started with.
+        nonce -> Nullable<Text>,
+        started -> Nullable<BigInt>,
+        lease_until -> Nullable<BigInt>, // When another node may take it over, if this one hasn't finished.
+        finished -> Nullable<BigInt>,
+        queued -> Nullable<BigInt>, // How many URLs the last read queued.
+        error -> Nullable<Text>, // Why the last read failed.
+    }
+}
+
+diesel::allow_tables_to_appear_in_same_query!(accounts, passwords, password_resets, crawler_queue, device, sitemap_jobs);

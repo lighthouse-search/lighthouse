@@ -150,7 +150,7 @@ function search(query: string): SearchResult[] {
 }
 
 // Mirrors the /query/list response in server/src/endpoints/native_api/query.rs.
-async function query_list(query: string): Promise<QueryListResponse> {
+async function query_list(query: string, _filter?: unknown, page?: { from?: number; size?: number }): Promise<QueryListResponse> {
     const parsed = read_scenario(query);
 
     if (parsed.scenario == "slow") {
@@ -179,9 +179,10 @@ async function query_list(query: string): Promise<QueryListResponse> {
         data = many;
     }
 
+    const from = page?.from ?? 0;
     return {
         ok: true,
-        data,
+        data: data.slice(from, from + Math.min(page?.size ?? 100, 100)),
         stats: {
             total: data.length,
             took: random_between(3, 64)

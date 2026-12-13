@@ -1,8 +1,9 @@
 // Sitemaps (https://www.sitemaps.org/protocol.html), read to find a site's pages.
 //
-// When a site first shows up in the crawl queue, or its sitemaps haven't been read for [crawl]
-// sitemap_refresh_hours (default a week), they're read and the pages they list are queued as `considering`, so they
-// get the same allowlist and robots.txt checks as any other URL. Sitemaps are found from robots.txt's Sitemap lines,
+// A site's sitemaps are read when it first has a page crawled, and again every [crawl] sitemap_refresh_hours (default
+// a week), as jobs that one Lighthouse node at a time takes on (globals/sitemap_jobs.rs). The pages they list are
+// queued as `pending`, and get the same allowlist and robots.txt checks as any other URL when they're handed to a
+// crawler. Sitemaps are found from robots.txt's Sitemap lines,
 // otherwise /sitemap.xml. A sitemap index's sitemaps are read too, gzipped ones are unpacked, and only pages on the
 // site itself are taken (as the protocol requires). When they were last read is kept in OpenSearch
 // (globals/sites.rs).
@@ -30,24 +31,30 @@ fn refresh_after_ms() -> i64 {
     (hours * 60 * 60 * 1000) as i64
 }
 
+/// When a site's sitemaps were read last, they're next due a read sitemap_refresh_hours after.
+pub fn next_due(read_ms: i64) -> i64 {
+    read_ms + refresh_after_ms()
+}
+
 /// Reads the site's sitemaps and queues their pages, if they haven't been read within sitemap_refresh_hours.
-/// Returns how many URLs were queued. `origin` is like "https://example.com".
-pub async fn refresh_if_due(origin: &str) -> Result<usize, String> {
+/// Returns how many URLs were queued, and when they're next due a read (ms since the epoch). `origin` is like
+/// "https://example.com".
+pub async fn refresh_if_due(origin: &str) -> Result<(usize, i64), String> {
     if !crawl_allowed(&format!("{origin}/")) {
-        return Ok(0);
+        return Ok((0, next_due(now_ms())));
     }
     let site = crate::globals::sites::get(origin).await?;
     let checked = site.as_ref().and_then(|site| site["sitemaps_checked"].as_i64());
-    if checked.is_some_and(|checked| now_ms() - checked < refresh_after_ms()) {
-        return Ok(0);
+    if let Some(checked) = checked.filter(|checked| now_ms() - checked < refresh_after_ms()) {
+        return Ok((0, next_due(checked)));
     }
 
     let robots = robots::robots_for(origin).await;
     let listed = match &*robots {
         Fetched::Rules(rules) => rules.sitemaps.clone(),
         Fetched::Unrestricted => Vec::new(),
-        // Try again on a later pass.
-        Fetched::Unreachable(_) => return Ok(0),
+        // Tried again later (sitemap_jobs.rs retries failed jobs).
+        Fetched::Unreachable(reason) => return Err(reason.clone()),
     };
     let start = if listed.is_empty() { vec![format!("{origin}/sitemap.xml")] } else { listed };
 
@@ -93,24 +100,28 @@ pub async fn refresh_if_due(origin: &str) -> Result<usize, String> {
     }
 
     let queued = queue_pages(&pages)?;
-    crate::globals::sites::update(origin, json!({ "sitemaps_checked": now_ms() })).await?;
-    Ok(queued)
+    let read = now_ms();
+    crate::globals::sites::update(origin, json!({ "sitemaps_checked": read })).await?;
+    Ok((queued, next_due(read)))
 }
 
-/// Refreshes sites whose sitemaps are overdue, even if nothing new from them is in the queue. Returns how many URLs
-/// were queued.
-pub async fn refresh_overdue() -> Result<usize, String> {
-    let mut queued = 0;
-    for origin in crate::globals::sites::sitemaps_due(now_ms() - refresh_after_ms(), 50).await? {
-        match refresh_if_due(&origin).await {
-            Ok(n) => queued += n,
-            Err(e) => log::warn!("sitemaps: {origin}: {e}"),
-        }
-    }
-    Ok(queued)
-}
+// Used by consider_queue (globals/crawl_queue.rs, commented out), which every Lighthouse node ran, so each read the
+// same overdue sitemaps. Sites due a re-read are now sitemap jobs (globals/sitemap_jobs.rs), which one node takes on.
+//
+// /// Refreshes sites whose sitemaps are overdue, even if nothing new from them is in the queue. Returns how many URLs
+// /// were queued.
+// pub async fn refresh_overdue() -> Result<usize, String> {
+//     let mut queued = 0;
+//     for origin in crate::globals::sites::sitemaps_due(now_ms() - refresh_after_ms(), 50).await? {
+//         match refresh_if_due(&origin).await {
+//             Ok(n) => queued += n,
+//             Err(e) => log::warn!("sitemaps: {origin}: {e}"),
+//         }
+//     }
+//     Ok(queued)
+// }
 
-// Adds the pages that aren't in the queue yet, as `considering`, with the sitemap that listed them as the referrer.
+// Adds the pages that aren't in the queue yet, as `pending`, with the sitemap that listed them as the referrer.
 fn queue_pages(pages: &[(String, String)]) -> Result<usize, String> {
     let mut db = crate::DB_POOL.get().map_err(|e| e.to_string())?;
     let mut queued = 0;
@@ -128,7 +139,7 @@ fn queue_pages(pages: &[(String, String)]) -> Result<usize, String> {
             .map(|(url, sitemap)| (
                 crawler_queue::url.eq(url.as_str()),
                 crawler_queue::referrer.eq(sitemap.as_str()),
-                crawler_queue::status.eq("considering"),
+                crawler_queue::status.eq("pending"),
                 crawler_queue::created.eq(created),
             ))
             .collect();

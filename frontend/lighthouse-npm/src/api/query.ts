@@ -3,9 +3,9 @@ import { objectToParams } from "../params.js";
 import { fetch_wrapper, getRequest, requestJson } from "../request.js";
 import type { QueryListResponse, QueryProfileResponse } from "../types.js";
 
-/** Search the index. */
-async function list(query: string, filter?: unknown): Promise<QueryListResponse> {
-  const params = objectToParams({ query, filter: filter ? JSON.stringify(filter) : null });
+/** Search the index. `page` picks which results (`from` onwards, `size` of them, up to 100); without it, the first 100. */
+async function list(query: string, filter?: unknown, page?: { from?: number; size?: number }): Promise<QueryListResponse> {
+  const params = objectToParams({ query, filter: filter ? JSON.stringify(filter) : null, from: page?.from, size: page?.size });
   return requestJson<QueryListResponse>(`${getApiURL()}/query/list?${params}`, getRequest());
 }
 

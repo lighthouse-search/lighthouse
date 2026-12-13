@@ -5,7 +5,8 @@
     width: 100%;
     font-size: 14px;
     /* padding: 12px; */
-    padding: 20px 10px 20px 10px;
+    /* The right side leaves room for the search button (SearchInput.tsx). */
+    padding: 20px 44px 20px 10px;
     border-radius: 2px !important;
     box-sizing: border-box;
 }

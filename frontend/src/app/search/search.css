@@ -23,18 +23,23 @@
     z-index: -1;
 }
 
-/* Search bar visuals (scoped to the home search page) */
-.search_bar_container .search_bar_input {
+/* Search bar visuals (scoped to the home search page). The form around the input is what's sized, so the search
+   button inside it lines up with the input's right edge. */
+.search_bar_container .search_bar {
     width: 640px;
     max-width: 90%;
-    box-sizing: border-box;
     align-self: center;
+}
+
+.search_bar_container .search_bar_input {
+    width: 100%;
+    box-sizing: border-box;
 
     background-color: #ffffff;
     /* parent sets `text-white`; override so typed text is visible on the white input */
     color: #202124;
     font-size: 16px;
-    padding: 18px 20px;
+    padding: 18px 48px 18px 20px;
     border-radius: 12px !important;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
     transition: box-shadow 0.15s ease;

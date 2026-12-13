@@ -29,6 +29,7 @@ pub mod globals {
     pub mod indices;
     pub mod outbound;
     pub mod robots;
+    pub mod sitemap_jobs;
     pub mod sitemaps;
     pub mod sites;
     pub mod search;
@@ -161,9 +162,12 @@ fn main() {
 
 #[tokio::main]
 async fn serve() {
-    // Promote `considering` URLs to `pending` so the crawl queue API has work
-    // to hand out.
-    tokio::spawn(crate::globals::crawl_queue::consider_queue());
+    // robots.txt is checked when a URL is handed to a crawler now, rather than by consider_queue in the background
+    // (globals/crawl_queue.rs).
+    // tokio::spawn(crate::globals::crawl_queue::consider_queue());
+
+    // Sites' sitemaps, read as jobs shared between Lighthouse nodes.
+    tokio::spawn(crate::globals::sitemap_jobs::run());
 
     // Previously `lighthouse_port` (still honoured), defaulting to 0.0.0.0:4459.
     let address = env::var("LIGHTHOUSE_ADDRESS")

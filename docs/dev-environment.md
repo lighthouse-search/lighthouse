@@ -1,6 +1,6 @@
 # Prerequisites
 - A search backend — either [Elasticsearch](https://www.elastic.co/downloads/elasticsearch) or [OpenSearch](https://opensearch.org/downloads.html). Lighthouse speaks to both via the same REST API.
-- [MariaDB](https://mariadb.com) (or MySQL)
+- [MariaDB](https://mariadb.com) 10.6+ (or MySQL 8.0.1+), for `SKIP LOCKED`
 - [Rust](https://www.rust-lang.org/) and [Node.js](https://nodejs.org/) 22+
 
 ### Prerequisites via Docker

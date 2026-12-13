@@ -121,14 +121,15 @@ fn add(given: Vec<String>, depth: Option<i32>) -> Result<()> {
     if depth.is_some() {
         return Ok(());
     }
-    // A new site's sitemaps (or ones due a re-read) are read too, and their pages queued for consideration.
+    // A new site's sitemaps are read too, by whichever Lighthouse server's sitemap jobs get to it first
+    // (globals/sitemap_jobs.rs); a site that already has a job keeps its schedule.
     let mut origins: Vec<String> = args_origins(&given);
     origins.dedup();
+    let mut db = crate::DB_POOL.get().context("Couldn't connect to the database")?;
     for origin in origins {
-        match runtime.block_on(crate::globals::sitemaps::refresh_if_due(&origin)) {
-            Ok(0) => {}
-            Ok(n) => println!("Queued {n} URL(s) from {origin}'s sitemaps"),
-            Err(e) => eprintln!("[warn] Couldn't read {origin}'s sitemaps: {e}"),
+        match crate::globals::sitemap_jobs::schedule(&mut db, &origin) {
+            Ok(()) => println!("{origin}'s sitemaps will be read by the server if they haven't been lately"),
+            Err(e) => eprintln!("[warn] Couldn't schedule a read of {origin}'s sitemaps: {e}"),
         }
     }
     Ok(())
