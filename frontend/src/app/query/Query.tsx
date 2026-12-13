@@ -46,7 +46,7 @@ function QueryLayout({ view, profile, onRetry }: { view: View; profile?: Profile
   }
 
   return (
-    <AppShell className="flex flex-col min-h-full w-full gap-y-1 px-3.5 pt-1 pb-3.5 gap-x-2.5 md:pl-12">
+    <AppShell className="flex flex-col min-h-full shrink-0 w-full gap-y-1 px-3.5 pt-1 pb-3.5 gap-x-2.5 md:pl-12">
       {/* The page (AppShell) scrolls, not this. */}
         <MockBadge />
 
