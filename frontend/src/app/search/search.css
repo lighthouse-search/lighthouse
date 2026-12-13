@@ -48,12 +48,6 @@
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
-.search_bar_container .logo_div .logo_title {
-    font-size: 48px;
-    color: white;
-    letter-spacing: -0.5px;
-}
-
 .search_bar_container .legal {
     font-size: 14px;
 }

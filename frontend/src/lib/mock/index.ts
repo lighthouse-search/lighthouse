@@ -20,7 +20,7 @@
 
 import type { QueryListResponse, QueryProfileResponse, SearchResult } from "@oracularhades/lighthouse";
 import type { Api } from "@/lib/api";
-import { account, profiles, results, type MockResult } from "./data";
+import { account, image, motd, profiles, results, type MockResult } from "./data";
 
 const STORAGE_KEY = "mock_data";
 
@@ -245,6 +245,6 @@ export const mock_client: Api = {
         password_reset: ok
     },
     instance: {
-        get: async () => ({ ok: true, require_signin: false, allow_signup: true })
+        get: async () => ({ ok: true, require_signin: false, allow_signup: true, motd, image })
     }
 };

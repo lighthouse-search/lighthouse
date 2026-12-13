@@ -54,6 +54,19 @@ username = "doadmin"
 password_env = "opensearch_password"   # the environment variable holding the password
 # ca_cert_path = "./certificates/opensearch.crt" # optional: validate the certificate against a private CA instead of the system's
 
+# Optional: a message shown under the search box on the home page. Lines starting "- " become bullet points.
+# Use triple quotes ("""...""") for several lines.
+# [motd]
+# content = "This instance is a demo: only some websites are indexed."
+
+# Optional: the photo behind the home page, the topbar and the sign-in pages, and who to credit for it ("Photo by
+# <credit_name>" on the home page, linking to credit_link). Without an image, it's a default photo of a seal, with its
+# credit. With one, the credit is only what's set here. image = "" means no photo, just a plain dark background.
+# [image]
+# image = "https://images.unsplash.com/photo-..."
+# credit_link = "https://unsplash.com/photos/..."
+# credit_name = "The photographer"
+
 # Who can use the instance and join it.
 [access]
 require_signin = false   # true: searching only for signed-in accounts

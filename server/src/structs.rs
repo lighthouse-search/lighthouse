@@ -8,6 +8,10 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
+    // [motd] in the config: the message of the day on the home page.
+    pub motd: Option<ConfigMotd>,
+    // [image] in the config: the background photo and its credit.
+    pub image: Option<ConfigImage>,
     pub database: Option<ConfigDatabase>,
     pub smtp: Option<ConfigSmtp>,
     pub access: Option<ConfigAccess>,
@@ -67,6 +71,38 @@ pub struct ConfigSearch {
     // A private CA to validate the backend's certificate against, instead of the system trust store.
     pub ca_cert_path: Option<String>,
 }
+
+// The message of the day, shown under the search box on the home page, from [motd] in the config:
+//
+//   [motd]
+//   content = """
+//   This instance is a demo.
+//   - Lines starting "- " become bullet points.
+//   """
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConfigMotd {
+    pub content: Option<String>,
+}
+
+// The photo behind the home page, the topbar and the sign-in pages, from [image] in the config:
+//
+//   [image]
+//   image = "https://images.unsplash.com/photo-..."
+//   credit_link = "https://unsplash.com/photos/..."   # optional: where the credit links to
+//   credit_name = "The photographer"                  # optional: "Photo by <credit_name>" on the home page
+//
+// Without an image, it's the default photo below, with its credit. With one, the credit is only what's given here: the
+// default credit is for the default photo. image = "" means no photo, leaving a plain dark background.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ConfigImage {
+    pub image: Option<String>,
+    pub credit_link: Option<String>,
+    pub credit_name: Option<String>,
+}
+
+pub const DEFAULT_IMAGE: &str = "https://images.unsplash.com/photo-1553563777-e7f319af6b47?q=80&w=1770&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D";
+pub const DEFAULT_IMAGE_CREDIT_LINK: &str = "https://unsplash.com/photos/gray-seal-rHmn-CYiMlo";
+pub const DEFAULT_IMAGE_CREDIT_NAME: &str = "Shannon VanDenHeuvel";
 
 // [access] in the config, see globals/access.rs.
 #[derive(Clone, Debug, Deserialize)]

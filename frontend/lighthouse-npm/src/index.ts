@@ -53,6 +53,7 @@ export type {
   IndexJob,
   IndexJobAction,
   Instance,
+  InstanceImage,
   OkResponse,
   Profile,
   ProfileChild,

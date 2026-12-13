@@ -85,11 +85,36 @@ fn panic_response(_error: Box<dyn Any + Send + 'static>) -> Response {
     (StatusCode::INTERNAL_SERVER_ERROR, Json(error_message("Internal server error"))).into_response()
 }
 
-// The instance's access settings, for the frontend: whether to send signed-out visitors to sign in, and whether to offer signup.
+// A config string that's set and not blank, trimmed.
+fn non_blank(value: Option<&String>) -> Option<&str> {
+    value.map(|value| value.trim()).filter(|value| !value.is_empty())
+}
+
+// The instance's settings, for the frontend: whether to send signed-out visitors to sign in, whether to offer signup,
+// the message of the day, and the background photo with its credit. The motd is null when it's unset or blank; the
+// photo is the default one when [image] doesn't set one (see ConfigImage), and null when it's set to "".
 async fn instance() -> Json<serde_json::Value> {
+    let motd = non_blank(crate::CONFIG_VALUE.motd.as_ref().and_then(|motd| motd.content.as_ref()));
+    let configured = crate::CONFIG_VALUE.image.as_ref().and_then(|image| Some((image, image.image.as_ref()?.trim())));
+    let image = match configured {
+        Some((_, "")) => None,
+        // Only its own credit: the default credit is for the default photo.
+        Some((image, url)) => Some(serde_json::json!({
+            "image": url,
+            "credit_link": non_blank(image.credit_link.as_ref()),
+            "credit_name": non_blank(image.credit_name.as_ref())
+        })),
+        None => Some(serde_json::json!({
+            "image": crate::structs::DEFAULT_IMAGE,
+            "credit_link": crate::structs::DEFAULT_IMAGE_CREDIT_LINK,
+            "credit_name": crate::structs::DEFAULT_IMAGE_CREDIT_NAME
+        }))
+    };
     Json(serde_json::json!({
         "ok": true,
         "require_signin": crate::globals::access::require_signin(),
-        "allow_signup": crate::globals::access::allow_signup()
+        "allow_signup": crate::globals::access::allow_signup(),
+        "motd": motd,
+        "image": image
     }))
 }

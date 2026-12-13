@@ -20,13 +20,11 @@ import "@/components/IconButton.css";
 import "@/components/LabelledInput.css";
 import "@/components/Loading.css";
 import "@/components/LoadingSpinner.css";
-import "@/components/Logo.css";
 import "@/components/Panel.css";
 import "@/components/ProfilePic.css";
 import "@/components/SearchInput.css";
 import "@/components/SearchResult.css";
 import "@/components/SettingRow.css";
-import "@/components/Topbar.css";
 
 import "@/app/map/map.css";
 import "@/app/search/search.css";

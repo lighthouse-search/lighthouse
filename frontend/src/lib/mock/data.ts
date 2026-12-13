@@ -1,4 +1,4 @@
-import type { Account, Profile } from "@oracularhades/lighthouse";
+import type { Account, InstanceImage, Profile } from "@oracularhades/lighthouse";
 
 // Fixture data for offline/no-server development. Shapes here mirror what the
 // API actually returns (see server/src/endpoints/native_api/query.rs), so components can be
@@ -238,4 +238,26 @@ const profiles: Record<string, Profile> = {
     }
 };
 
-export { results, account, profiles };
+// `instance.get()`'s message of the day — `[motd] content` in the config. Lines starting "- " become bullet points.
+const motd = `This instance is a demo. Due to resource constraints, only certain websites are indexed.
+
+Indexed websites:
+- Wikipedia (partial)
+- example.com
+- idunno.org
+
+Example queries:
+- "Barry Dorrans"
+- "idunno"
+- "Wikipedia"
+- "aespa"
+- "blackpink"`;
+
+// `instance.get()`'s background photo — `[image]` in the config.
+const image: InstanceImage = {
+    image: "https://images.unsplash.com/photo-1553563777-e7f319af6b47?q=80&w=1770&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
+    credit_link: "https://unsplash.com/photos/gray-seal-rHmn-CYiMlo",
+    credit_name: "Shannon VanDenHeuvel"
+};
+
+export { results, account, profiles, motd, image };

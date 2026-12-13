@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { errorMessage } from "@/lib/errors";
+import { usePhotoBackground } from "@/lib/instance";
 
 interface AuthFormProps {
   title: string;
@@ -18,6 +19,7 @@ interface AuthFormProps {
 export default function AuthForm({ title, submitLabel, onSubmit, children, footer }: AuthFormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const photoBackground = usePhotoBackground();
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,11 +36,9 @@ export default function AuthForm({ title, submitLabel, onSubmit, children, foote
 
   return (
     // body is overflow: hidden (styles/global.css), so this scrolls itself on short screens.
-    <div className="photo_background h-screen overflow-y-auto">
+    <div className="photo_background h-screen overflow-y-auto" style={photoBackground}>
       <div className="flex min-h-full flex-col items-center justify-center gap-6 px-4 py-8">
-      <div className="[&_.logo_title]:text-4xl [&_.logo_title]:text-white">
-        <Logo />
-      </div>
+      <Logo className="text-4xl text-white" />
       <form onSubmit={submit} className="flex w-full max-w-[380px] flex-col gap-3 rounded-xl bg-white p-6 shadow-2xl">
         <h2 className="text-xl font-bold text-neutral-900">{title}</h2>
         {children}

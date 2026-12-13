@@ -33,11 +33,22 @@ export interface OkResponse {
   ok: boolean;
 }
 
-/** `GET /instance` — the instance's [access] settings. */
+/** `GET /instance` — the instance's [access] settings, message of the day and background photo. */
 export interface Instance {
   ok: boolean;
   require_signin: boolean;
   allow_signup: boolean;
+  /** `[motd] content` in the config: shown on the home page. Null when it's unset or blank. */
+  motd: string | null;
+  /** `[image]` in the config: the background photo (a default one if it sets none). Null when set to `image = ""`. */
+  image: InstanceImage | null;
+}
+
+/** `[image]` in the config: the background photo, and who to credit for it (each null when unset or blank). */
+export interface InstanceImage {
+  image: string;
+  credit_link: string | null;
+  credit_name: string | null;
 }
 
 /** `Accounts_me` in server/src/structs.rs. */
